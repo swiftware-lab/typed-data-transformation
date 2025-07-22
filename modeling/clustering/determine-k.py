@@ -139,10 +139,10 @@ def run_analysis(folder_path):
     results_records = []
 
     comp_tools = {
-        #"zstd": zstd_comp,
+        "zstd": zstd_comp,
        # 'fastlz': fastlz_compress,
         # "zlib": zlib_comp,
-        "bz2": bz2_comp,
+       # "bz2": bz2_comp,
     }
 
     # Define feature scenarios including all individual ones and the "All_Features" scenario.
@@ -156,7 +156,7 @@ def run_analysis(folder_path):
         "All_Features": extract_all_features
     }
 
-    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
+    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.csv')]
     if not tsv_files:
         print("No .tsv files found in", folder_path)
         return
@@ -173,19 +173,22 @@ def run_analysis(folder_path):
             continue
 
         # Adjust slicing as needed; here we use all rows from column 1.
-        numeric_vals = df.values[:, 1].astype(np.float32)
+        #numeric_vals = df.values[:, 1].astype(np.float64)
         # 2. Determine 10% of the total number of float32 values:
         # total_len = len(numeric_vals1)
         # portion_len = int(total_len * 0.2)  # 10% of the total length
         #
         # # 3. Slice the first 10%:
         # numeric_vals = numeric_vals1[:portion_len]
+        df_clean = df.applymap(lambda x: str(x).replace('|', '').strip())
+        numeric_vals = df_clean.values.astype(np.float64)
+
         #4.
         flattened = numeric_vals.flatten().tobytes()
         arr = np.frombuffer(flattened, dtype=np.uint8)
 
         # Split into interleaved groups (using a stride of 8 in this example).
-        byte_groups = [arr[i::4] for i in range(4)]
+        byte_groups = [arr[i::8] for i in range(8)]
         n_groups = len(byte_groups)
 
         # Standard compression on entire array.
@@ -199,7 +202,7 @@ def run_analysis(folder_path):
                 continue
 
             linked = linkage(feature_matrix, method='complete')
-            max_k = min(4, feature_matrix.shape[0])
+            max_k = min(8, feature_matrix.shape[0])
             for k_val in range(2, max_k + 1):
                 labels_k = fcluster(linked, k_val, criterion='maxclust')
 
@@ -253,5 +256,5 @@ def run_analysis(folder_path):
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path ="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
+    folder_path ="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/datasets_rowgroup"
     run_analysis(folder_path)

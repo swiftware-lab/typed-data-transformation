@@ -68,7 +68,7 @@ def run_analysis_fpzip(folder_path: str,
 
     records = []
     for fname in sorted(os.listdir(folder_path)):
-        if not fname.lower().endswith('.tsv'):
+        if not fname.lower().endswith('.csv'):
             continue
         dataset = os.path.splitext(fname)[0]
         tsv_path = os.path.join(folder_path, fname)
@@ -81,7 +81,9 @@ def run_analysis_fpzip(folder_path: str,
             df = pd.read_csv(tsv_path, sep='\t', header=None, engine='python')
 
         # Extract column 1 and cast to the right dtype
-        arr = df.iloc[:, 1].astype(dtype).values
+        #arr = df.iloc[:, 1].astype(dtype).values
+        df_clean = df.applymap(lambda x: str(x).replace('|', '').strip())
+        arr = df_clean.astype(dtype).values
 
         # Write raw bytes to temp file with correct suffix
         tmp_path = os.path.join(tempfile.gettempdir(), f"{dataset}{suffix}")
@@ -110,6 +112,6 @@ def run_analysis_fpzip(folder_path: str,
 
 if __name__ == "__main__":
     # Example: run for 64-bit floats
-    folder = '/home/jamalids/Documents/2D/data1/Fcbench/dataset/Low-Entropy'
+    folder = '/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/datasets_rowgroup'
     output = "/home/jamalids/Documents/fpzip_astro.csv"
     run_analysis_fpzip(folder, output, bits=64)

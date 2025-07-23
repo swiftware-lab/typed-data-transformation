@@ -89,9 +89,23 @@ def blosc_comp_bit(data, clevel=3, shuffle=blosc.SHUFFLE, codec='zstd'):
     return blosc.compress(data_bytes, typesize=typesize, cname=codec, clevel=clevel, shuffle=blosc.BITSHUFFLE)
 
 
-def zstd_comp(data_set):
-    return zstd.compress(data_set, 3)
+# def zstd_comp(data_set):
+#     return zstd.compress(data_set, 3)
 
+def zstd_comp(data_set, level=3):
+    cctx = zstd.ZstdCompressor(level=level)
+    return cctx.compress(data_set)
+
+# def zstd_comp(array: np.ndarray, chunk_size=128, level=3) -> bytes:
+#     cctx = zstd.ZstdCompressor(level=level)
+#     compressed_total = bytearray()
+#
+#     for i in range(0, len(array), chunk_size):
+#         chunk = array[i:i + chunk_size].tobytes()
+#         compressed = cctx.compress(chunk)
+#         compressed_total.extend(compressed)
+#
+#     return bytes(compressed_total)
 
 def zlib_comp(data, level=9):
     return zlib.compress(data, level)

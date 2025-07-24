@@ -119,14 +119,50 @@ def build_comp_list_from_clusters(byte_groups, labels):
         comp_list.append(arr2d)
     return comp_list
 
+# def compress_data(data_set_list, compress_method, order='F'):
+#     compressed_data = []
+#     total_size = 0
+#     for cmp in data_set_list:
+#         bytes_ = np.frombuffer(cmp.flatten(order).tobytes(), dtype=np.byte)
+#         c_ = compress_method(bytes_)
+#         compressed_data.append(c_)
+#         total_size += len(c_)
+#     return compressed_data, total_size
+def bits_per_value(total_compressed_bytes, total_float_values):
+    return (total_compressed_bytes * 8) / total_float_values
+
+# def compress_data(data_set_list, compress_method, order='F'):
+#     compressed_data = []
+#     total_size = 0
+#     for cmp in data_set_list:
+#         bytes_ = np.frombuffer(cmp.flatten(order).tobytes(), dtype=np.uint8).tobytes()
+#         comp_size = compress_method(bytes_)  # already returns int (compressed size)
+#         compressed_data.append(comp_size)    # keep if you want to log individual sizes
+#         total_size += comp_size
+#     return compressed_data, total_size
 def compress_data(data_set_list, compress_method, order='F'):
     compressed_data = []
     total_size = 0
-    for cmp in data_set_list:
-        bytes_ = np.frombuffer(cmp.flatten(order).tobytes(), dtype=np.byte)
-        c_ = compress_method(bytes_)
-        compressed_data.append(c_)
-        total_size += len(c_)
+    total_values = 0
+
+    for i, cmp in enumerate(data_set_list):
+        bytes_ = np.frombuffer(cmp.flatten(order).tobytes(), dtype=np.uint8).tobytes()
+        comp_size = compress_method(bytes_)
+        compressed_data.append(comp_size)
+        total_size += comp_size
+        values_count = cmp.size
+        total_values += values_count
+        print(f"Component {i}: Compressed Size = {comp_size} bytes, Float Values = {values_count}")
+
+    if total_values > 0:
+
+        bpv = (total_size * 8) / (total_values/8)
+        print(f"Total Compressed Size: {total_size} bytes")
+        print(f"Total Float Values: {total_values}")
+        print(f"Compression Ratio (Bits per Value): {bpv:.2f}")
+    else:
+        print("Warning: Total float values = 0, cannot compute BPV.")
+
     return compressed_data, total_size
 
 ################## Main Analysis Function ##################
@@ -182,6 +218,8 @@ def run_analysis(folder_path):
         # numeric_vals = numeric_vals1[:portion_len]
         df_clean = df.applymap(lambda x: str(x).replace('|', '').strip())
         numeric_vals = df_clean.values.astype(np.float64)
+        total_len = len(numeric_vals)
+        print(f"Processed {total_len}")
 
         #4.
         flattened = numeric_vals.flatten().tobytes()
@@ -218,20 +256,27 @@ def run_analysis(folder_path):
                 cluster_str = "|".join([f"({','.join(str(x) for x in np.where(labels_k == c)[0] + 1)})"
                                          for c in sorted(set(labels_k))])
                 comp_list = build_comp_list_from_clusters(byte_groups, labels_k)
+                total_float_values = numeric_vals.size
 
                 for ctool_name, ctool_func in comp_tools.items():
-                    # Standard compression (entire data).
+                    # 1. Standard compression (entire data)
                     _, full_comp_size = compress_data(entire_arr_2d, ctool_func)
                     std_ratio = ratio_or_inf(len(arr), full_comp_size)
 
-                    # Decomposed compression using column-order.
-                    _, dec_size = compress_data(comp_list, ctool_func, order='F')
-                    dec_ratio = ratio_or_inf(len(arr), dec_size)
+                    # # 2. Decomposed compression (column-order)
+                    # _, dec_size = compress_data(comp_list, ctool_func, order='F')
+                    # dec_ratio = ratio_or_inf(len(arr), dec_size)
+                    #
+                    # # 3. Decomposed compression (row-order)
+                    # _, dec_size_row = compress_data(comp_list, ctool_func, order='C')
+                    # dec_ratio_row = ratio_or_inf(len(arr), dec_size_row)
 
-                    # Decomposed compression using row-order.
-                    _, dec_size_row = compress_data(comp_list, ctool_func, order='C')
-                    dec_ratio_row = ratio_or_inf(len(arr), dec_size_row)
+                    # ✅ Now safe to compute BPV
+                    standard_bpv = bits_per_value(full_comp_size, total_float_values)
+                    # decomposed_bpv_col = bits_per_value(dec_size, total_float_values)
+                    # decomposed_bpv_row = bits_per_value(dec_size_row, total_float_values)
 
+                    # Add all results
                     results_records.append({
                         "Dataset": dataset_name,
                         "FeatureScenario": scenario_name,
@@ -242,12 +287,16 @@ def run_analysis(folder_path):
                         "GapStatistic": gap_stat,
                         "ClusterConfig": cluster_str,
                         "CompressionTool": ctool_name,
+                        "TotalFloatValues": total_float_values,
                         "StandardSize(B)": full_comp_size,
                         "StandardRatio": std_ratio,
-                        "DecomposedSize(B)_ColOrder": dec_size,
-                        "DecomposedRatio_ColOrder": dec_ratio,
-                        "DecomposedSize(B)_RowOrder": dec_size_row,
-                        "DecomposedRatio_RowOrder": dec_ratio_row,
+                        "StandardBPV": standard_bpv,
+                        # "DecomposedSize(B)_ColOrder": dec_size,
+                        # "DecomposedRatio_ColOrder": dec_ratio,
+                        # "DecomposedBPV_ColOrder": decomposed_bpv_col,
+                        # "DecomposedSize(B)_RowOrder": dec_size_row,
+                        # "DecomposedRatio_RowOrder": dec_ratio_row,
+                        # "DecomposedBPV_RowOrder": decomposed_bpv_row,
                     })
 
     df_results = pd.DataFrame(results_records)
@@ -256,5 +305,5 @@ def run_analysis(folder_path):
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path ="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/datasets_rowgroup"
+    folder_path ="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/datasets_rowgroup/1"
     run_analysis(folder_path)

@@ -92,21 +92,42 @@ def blosc_comp_bit(data, clevel=3, shuffle=blosc.SHUFFLE, codec='zstd'):
 # def zstd_comp(data_set):
 #     return zstd.compress(data_set, 3)
 
-def zstd_comp(data_set, level=3):
-    cctx = zstd.ZstdCompressor(level=level)
-    return cctx.compress(data_set)
-
-# def zstd_comp(array: np.ndarray, chunk_size=128, level=3) -> bytes:
+# def zstd_comp(data_set, level=3):
 #     cctx = zstd.ZstdCompressor(level=level)
-#     compressed_total = bytearray()
-#
-#     for i in range(0, len(array), chunk_size):
-#         chunk = array[i:i + chunk_size].tobytes()
-#         compressed = cctx.compress(chunk)
-#         compressed_total.extend(compressed)
-#
-#     return bytes(compressed_total)
+#     return cctx.compress(data_set)
 
+
+# def zstd_comp(byte_array: bytes, dtype_size: int = 8, level=3, block_size_bytes=1024*200):
+#
+#     """
+#     Compress byte array in blocks and return the total compressed size in bytes.
+#     Also prints the bits per value (bpv) for evaluation.
+#     """
+#     import zstandard as zstd
+#
+#     compressor = zstd.ZstdCompressor(level=level)
+#     total_compressed_bytes = 0
+#
+#     for i in range(0, len(byte_array), block_size_bytes):
+#         block = byte_array[i:i + block_size_bytes]
+#         compressed = compressor.compress(block)
+#         total_compressed_bytes += len(compressed)
+#
+#     total_values = len(byte_array) // dtype_size
+#     total_bits = total_compressed_bytes * 8
+#     bpv = total_bits / total_values if total_values else float('inf')
+#
+#     print(f"Zstd - Compressed size: {total_compressed_bytes} bytes, Bits per value (bpv): {round(bpv, 2)}")
+#     return total_compressed_bytes
+def zstd_comp(byte_array: bytes, dtype_size: int = 4, level=3):
+    import zstandard as zstd
+    compressor = zstd.ZstdCompressor(level=level)
+    compressed = compressor.compress(byte_array)
+    total_values = len(byte_array) // dtype_size
+    total_bits = len(compressed) * 8
+    bpv = total_bits / total_values if total_values else float('inf')
+    print(f"Zstd-whole: {len(compressed)} bytes, BPV: {bpv:.2f}")
+    return len(compressed)
 def zlib_comp(data, level=9):
     return zlib.compress(data, level)
 

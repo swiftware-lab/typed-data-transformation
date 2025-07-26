@@ -2,7 +2,9 @@ import pandas as pd
 from io import StringIO
 
 # Uploaded file (replace with actual path if needed)
+#uploaded_path = "/home/jamalids/Documents/max_gapstat_all_features_Da.csv"
 uploaded_path = "/home/jamalids/Documents/max_decomposed_ratio.csv"
+
 uploaded_df = pd.read_csv(uploaded_path)
 print(uploaded_df['Dataset'].tolist())
 
@@ -95,5 +97,6 @@ for col in compression_cols:
     merged_df[f"Ratio_{col}"] = 64.0 / merged_df[col]
 
 # Step 4: Save merged results
+#output_path = "/home/jamalids/Downloads/results/fully_matched_compression_data_Da.csv"
 output_path = "/home/jamalids/Downloads/results/fully_matched_compression_data.csv"
 merged_df.to_csv(output_path, index=False)

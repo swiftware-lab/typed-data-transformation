@@ -6,7 +6,7 @@ def standardize_name(name):
     return str(name).lower().strip().replace("__f", "").replace("_f", "").replace("_", "-").replace("/", "-")
 
 # ---------- Then load and apply ----------
-uploaded_path = "/home/jamalids/Documents/max_decomposed_ratio.csv"
+uploaded_path = "/home/jamalids/Documents/max_gapstat_all_features.csv"
 uploaded_df = pd.read_csv(uploaded_path)
 uploaded_df['StandardName'] = uploaded_df['Dataset'].apply(standardize_name)
 
@@ -101,5 +101,5 @@ for col in compression_cols:
     merged_df[f"Ratio_{col}"] = 64.0 / merged_df[col]
 
 # Save result
-output_path = "/home/jamalids/Downloads/results/fully_matched_compression_fpzip.csv"
+output_path = "/home/jamalids/Downloads/results/fully_matched_compression_fpzip33.csv"
 merged_df.to_csv(output_path, index=False)

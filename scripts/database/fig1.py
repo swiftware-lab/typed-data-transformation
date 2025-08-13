@@ -121,6 +121,7 @@ plt.ylabel("Compression ratio")
 plt.legend(loc="upper right")
 plt.tight_layout()
 plt.savefig("/home/jamalids/Documents/entropy_5pt_with_alp.pdf", format='pdf')
+plt.savefig("/home/jamalids/Documents/entropy_5pt_with_alp.png")
 low_entropy = df_entropy[df_entropy['Entropy'] > 22]
 print("Datasets with Entropy <= 5:")
 print(low_entropy)

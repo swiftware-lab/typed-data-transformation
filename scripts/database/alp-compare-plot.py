@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 #file_path = "/home/jamalids/Downloads/results/fully_matched_compression_fpzip.csv"
 
 #file_path = "/home/jamalids/Downloads/results/fully_matched_compression_data_Da.csv"
-file_path ="/home/jamalids/Downloads/results/fully_matched_compression_data.csv"
+file_path ="/home/jamalids/Downloads/results/fully_matched_compression_fpzip_final_entropy.csv"
 df = pd.read_csv(file_path)
 
 # Calculate the absolute difference between StandardRatio and Ratio_Zstd
@@ -41,8 +41,8 @@ y_axis_cols = [
     # 'PDE',
     # 'ELF',
      'ALP',
-     'Zstd_alp',
-    # 'FPZIP'
+    # 'Zstd_alp',
+     'FPZIP'
 
 ]
 
@@ -54,9 +54,9 @@ plt.figure(figsize=(18, 9))
 for col in y_axis_cols:
     if col in df.columns:
         plt.plot(df[dataset_col], df[col], marker='o', label=col)
-plt.yscale('log')
+#plt.yscale('log')
 plt.xticks(rotation=90)
-plt.ylabel("Compression/Decompression Ratio")
+plt.ylabel("Compression Ratio")
 plt.xlabel("Dataset")
 plt.title("Compression Comparison Across Methods")
 plt.legend()
@@ -64,7 +64,7 @@ plt.grid(True)
 plt.tight_layout()
 
 # Save the plot
-plt.savefig('/home/jamalids/Downloads/results/alp-compare-plot_log.png')
+plt.savefig('/home/jamalids/Downloads/results/alp-compare-plot_entropy1.png')
 ######################
 # Dataset column
 dataset_col = 'Dataset_x' if 'Dataset_x' in df.columns else df.columns[0]
@@ -81,7 +81,7 @@ fig, axes = plt.subplots(2, 1, figsize=(18, 10), sharex=False)
 for col in y_axis_cols:
     if col in df_low.columns:
         axes[0].plot(df_low[dataset_col], df_low[col], marker='o', label=col)
-axes[0].set_title("Compression Ratios ≤ 10")
+axes[0].set_title("Compression Ratios ≤ 5")
 axes[0].set_ylabel("Ratio")
 axes[0].legend()
 axes[0].grid(True)
@@ -93,7 +93,7 @@ axes[0].set_ylim(0.8, 5.2)
 for col in y_axis_cols:
     if col in df_high.columns:
         axes[1].plot(df_high[dataset_col], df_high[col], marker='o', label=col)
-axes[1].set_title("Compression Ratios > 10")
+axes[1].set_title("Compression Ratios > 5")
 axes[1].set_ylabel("Ratio")
 axes[1].set_xlabel("Dataset")
 axes[1].legend()
@@ -101,5 +101,5 @@ axes[1].grid(True)
 axes[1].tick_params(axis='x', rotation=90)
 axes[1].set_yscale('log')
 plt.tight_layout()
-plt.savefig('/home/jamalids/Downloads/results/alp-compare-split2.png')
+plt.savefig('/home/jamalids/Downloads/results/alp-compare-split_entropy1.png')
 

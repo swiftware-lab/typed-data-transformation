@@ -311,4 +311,4 @@ plt.title("Sliding-Window Entropy (Aligned Windows)")
 plt.legend()
 plt.tight_layout()
 plt.savefig("/home/jamalids/Documents/entropy_aligned_plot.png")
-plt.show()
+

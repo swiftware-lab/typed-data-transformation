@@ -194,7 +194,7 @@ def run_analysis(folder_path):
                     })
 
     df_results = pd.DataFrame(results_records)
-    out_csv = os.path.join(folder_path, "clustering_compression_results.csv")
+    out_csv = os.path.join(folder_path, "clustering_compression_results-all.csv")
     df_results.to_csv(out_csv, index=False)
     print(f"✅ Results saved to: {out_csv}")
 

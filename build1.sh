@@ -22,22 +22,23 @@ module load cmake/3.27.7
 
 
 
-DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/64/r1"
+#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/64/r1"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l5"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l6-l9"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l2-l4"
-#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/OBS"
-#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/64"
+#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
+DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64"
 RESULTS_DIR="/home/jamalids/Documents/results2"
 EXECUTABLE="./build/external_tools/parallel-test"
-
+# CONFIG_FILE — CSV table that defines the clustering.
+CONFIG_FILE="/home/jamalids/Downloads/all.csv"
 
 mkdir -p "$RESULTS_DIR"
 
 # Build the program
 mkdir -p build
 cd build
-/home/jamalids/programs/cmake-3.31.0-rc3-linux-x86_64/bin/cmake -DCMAKE_BUILD_TYPE=Release ..
+/home/jamalids/programs/cmake-3.31.0-rc3-linux-x86_64/bin/cmake -DCMAKE_BUILD_TYPE=Release   -DCMAKE_CXX_FLAGS="-mavx2 -mfma -O3" -DCMAKE_C_FLAGS="-mavx2 -mfma -O3"  ..
 make -j24  # Compile using 24 cores
 cd ..
 
@@ -60,7 +61,7 @@ for dataset in "$DATASET_DIR"/*; do
         echo "Processing dataset: $dataset"
         start_time=$(date +%s.%N)
 
-        "$EXECUTABLE" --dataset "$dataset" --outcsv "$result_file" --threads 16 --bits 64 --method=fastlz
+        "$EXECUTABLE" --dataset "$dataset" --outcsv "$result_file" --threads 16 --bits 64 --method=zstd  --config  "$CONFIG_FILE"
 
         end_time=$(date +%s.%N)
         elapsed_time=$(echo "$end_time - $start_time" | bc)

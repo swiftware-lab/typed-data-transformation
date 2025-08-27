@@ -21,6 +21,15 @@
 #include <vector>
 #include "half.hpp"
 
+
+
+#ifdef TDT_HAVE_BLOSC2
+  #include "blosc2_parallel.h"
+#endif
+
+
+
+
 // Type alias for FP16
 using fp16 = half_float::half;
 
@@ -309,13 +318,16 @@ std::vector<std::vector<uint8_t>> blockData(const std::vector<uint8_t>& data, si
 int main(int argc, char* argv[]) {
   // Setup command line options.
   cxxopts::Options options("DataCompressor", "Compress datasets and profile the compression");
+
   options.add_options()
-      ("d,dataset",   "Path to the dataset file", cxxopts::value<std::string>())
-          ("o,outcsv",    "Output CSV file path",     cxxopts::value<std::string>())
-              ("t,threads",   "Number of threads to use", cxxopts::value<int>()->default_value("10"))
-                  ("b,bits",      "Floating-point precision (32 or 64 bits)", cxxopts::value<int>()->default_value("64"))
-                      ("m,method",    "Compression method (fastlz or zstd)", cxxopts::value<std::string>()->default_value("fastlz"))
-                          ("h,help",      "Print help");
+      ("d,dataset", "Path to the dataset file", cxxopts::value<std::string>())
+      ("o,outcsv", "Output CSV file path", cxxopts::value<std::string>())
+      ("c,config", "Path to the configuration file", cxxopts::value<std::string>())
+      ("t,threads", "Number of threads to use", cxxopts::value<int>()->default_value("10"))
+      ("b,bits", "Floating-point precision (32 or 64 bits)", cxxopts::value<int>()->default_value("64"))
+      ("m,method", "Compression method (fastlz or zstd)", cxxopts::value<std::string>()->default_value("fastlz"))
+      ("h,help", "Print help");
+
   auto result = options.parse(argc, argv);
   if (result.count("help")) {
     std::cout << options.help() << std::endl;
@@ -329,12 +341,21 @@ int main(int argc, char* argv[]) {
   int precisionBits       = result["bits"].as<int>();
   std::string method      = result["method"].as<std::string>();
   ///read path to the clustering .csv                                                               /
-  std::ifstream file("/home/jamalids/Downloads/64-config-S.csv");
-  if (!file.is_open()) {
-    std::cerr << "Cannot open cluster config CSV." << std::endl;
-    exit(1);
+  std::ifstream file;
+  //read path to the clustering .csv
+  if (result.count("config")) {
+    std::string configPath = result["config"].as<std::string>();
+    file.open(configPath);
+    if (!file.is_open()) {
+      std::cerr << "Error: Could not open config file: " << configPath << std::endl;
+      return 1;
+    }
+  } else {
+    std::cerr << "Error: Config file path is required. Use --config option." << std::endl;
+    return 1;
   }
 
+  // Now you can use 'file' here
   std::string headerLine;
   std::getline(file, headerLine);  // Skip header
 
@@ -401,13 +422,14 @@ int main(int argc, char* argv[]) {
 
   size_t totalBytes = globalByteArray.size();
 
+
+
+
+
+
   // Define block sizes (in bytes)
   std::vector<size_t> blockSizes = {
-      400 *1024,
-      640* 1024,
-      768*1024,
-      1024*1024,
-      10*1024*1024,
+
       24 *1024 *1024,
       27*1024*1024,
       30 *1024 *1024,
@@ -423,7 +445,7 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   outputFile << "Index;DatasetName;Threads;BlockSize;ConfigString;RunType;CompressionRatio;"
-             << "TotalTimeCompressed;TotalTimeDecompressed;CompressionThroughput;DecompressionThroughput;TotalValues;Num-Block;Compressedsize\n";
+             << "TotalTimeCompressed;TotalTimeDecompressed;CompressionThroughput;DecompressionThroughput\n";
 
   int recordIndex = 1;
   auto componentConfigurationsList = getComponentConfigurationsForDataset(datasetName);
@@ -498,8 +520,8 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
 
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";" << "N/A" << ";"
-                     << "Full_Block_Parallel" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes << ";" << numBlocks << ";" << totalCompressedSize <<"\n";
+                     << "Standard_Block_Parallel" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
+                     << compThroughput << ";" << decompThroughput  <<"\n";
         }
 
         // ------------------------------
@@ -524,8 +546,8 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, pi_full.total_time_compressed, pi_full.total_time_decompressed);
 
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << "N/A" << ";"
-                     << "Full" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";" << pi_full.total_time_decompressed << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << 1<< ";" << compressedSize <<"\n";
+                     << "Standard" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";" << pi_full.total_time_decompressed << ";"
+                     << compThroughput << ";" << decompThroughput  <<"\n";
         }
 
         // ------------------------------
@@ -592,8 +614,8 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";" << configStr << ";"
-                       << "Decompose_Block_Parallel" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes << ";" << numBlocks<< ";" << totalCompressedSize <<"\n";
+                       << "TDT_Block_Parallel" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
+                       << compThroughput << ";" << decompThroughput <<"\n";
           }
           // (ii) Decompose-Then-Chunk Version:
           for (size_t bs : blockSizes) {
@@ -633,8 +655,8 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalSize, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalSize, pi_chunk.total_time_compressed, pi_chunk.total_time_decompressed);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";" << configStr << ";"
-                       << "Decompose_Chunk_Parallel" << ";" << compRatio << ";" << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes << ";" << numBlocks <<";" << totalCompressedSize <<"\n";
+                       << "TDT_Chunk_Parallel" << ";" << compRatio << ";" << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
+                       << compThroughput << ";" << decompThroughput <<"\n";
           }
         }
       } else if (method == "zstd") {
@@ -695,9 +717,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] =
               calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                     << "N/A" << ";" << "Chunked_parallel" << ";" << compRatio << ";"
+                     << "N/A" << ";" << "Standard_Chunked_parallel" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes << ";" << numBlocks<< ";" << totalCompressedSize <<"\n";
+                     << compThroughput << ";" << decompThroughput  <<"\n";
         }
 
         // ------------------------------
@@ -720,9 +742,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
               totalBytes, pi_full.total_time_compressed, pi_full.total_time_decompressed);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << "N/A" << ";"
-                     << "Full" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
-                     << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput
-                     << ";" << totalBytes << ";" << 1 << ";" << compressedSize <<"\n";
+                     << "Standard(Non-blocking)" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
+                     << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput<<
+                     "\n";
         }
 
         // ------------------------------
@@ -807,9 +829,9 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Chunked_Decompose_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "Chunked_TDT_Parallel" << ";" << compRatio << ";"
                        << totalCompTime << ";" << totalDecompTime << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << numBlocks << ";" << totalCompressedSize << "\n";
+                       << compThroughput << ";" << decompThroughput << "\n";
           }
         }
         //----------------------------------------
@@ -861,9 +883,9 @@ int main(int argc, char* argv[]) {
 
           // Record the results (using "N/A" or similar for block size since no chunking is used).
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";"
-                     << configStr << ";" << "Decompose_NonChunked" << ";" << compRatio << ";"
+                     << configStr << ";" << "TDT_NonChunked" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";"  << totalBytes <<";" << 1 << ";" << totalCompressedSize << "\n";
+                     << compThroughput << ";" << decompThroughput << "\n";
         }
 
         // ------------------------------
@@ -912,9 +934,9 @@ int main(int argc, char* argv[]) {
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
                 totalSize, pi_chunk.total_time_compressed, pi_chunk.total_time_decompressed);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Decompose_Chunk_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "TDT_Chunk_Parallel" << ";" << compRatio << ";"
                        << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
-                       << compThroughput << ";" << decompThroughput << ";"  << totalBytes <<";" << numBlocks << ";" << totalCompressedSize <<  "\n";
+                       << compThroughput << ";" << decompThroughput <<  "\n";
           }
         }
       }
@@ -979,9 +1001,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] =
               calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                     << "N/A" << ";" << "Chunked_parallel" << ";" << compRatio << ";"
+                     << "N/A" << ";" << "Standard_parallel" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";"  << totalBytes <<";" << numBlocks << ";" << totalCompressedSize <<  "\n";
+                     << compThroughput << ";" << decompThroughput <<  "\n";
         }
 
         // ------------------------------
@@ -1005,9 +1027,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
               totalBytes, pi_full.total_time_compressed, pi_full.total_time_decompressed);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << "N/A" << ";"
-                     << "Full" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
+                     << "Standard(Non-blocking)" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
                      << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput
-                     << ";" << totalBytes <<";" << 1 << ";" << compressedSize <<  "\n";
+                     <<  "\n";
         }
 
         // ------------------------------
@@ -1088,9 +1110,9 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Chunked_Decompose_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "Chunked_TDT_Parallel" << ";" << compRatio << ";"
                        << totalCompTime << ";" << totalDecompTime << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << numBlocks << ";" << totalCompressedSize <<  "\n";
+                       << compThroughput << ";" << decompThroughput<<  "\n";
           }
         }
         //----------------------------------------
@@ -1139,9 +1161,9 @@ int main(int argc, char* argv[]) {
 
           // Record the results (using "N/A" or similar for block size since no chunking is used).
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";"
-                     << configStr << ";" << "Decompose_NonChunked" << ";" << compRatio << ";"
+                     << configStr << ";" << "TDT_NonChunked" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << 1 << ";" << totalCompressedSize <<  "\n";
+                     << compThroughput << ";" << decompThroughput  <<  "\n";
         }
 
         // ------------------------------
@@ -1187,9 +1209,9 @@ int main(int argc, char* argv[]) {
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
                 totalSize, pi_chunk.total_time_compressed, pi_chunk.total_time_decompressed);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Decompose_Chunk_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "TDT_Chunk_Parallel" << ";" << compRatio << ";"
                        << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << -1 << ";" << totalCompressedSize <<  "\n";
+                       << compThroughput << ";" << decompThroughput  <<  "\n";
           }
         }
       }
@@ -1251,8 +1273,8 @@ int main(int argc, char* argv[]) {
           double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";" << "N/A" << ";"
-                     << "Full_Block_Parallel" << ";" << compRatio << ";" << totalCompTime << ";"
-                     << totalDecompTime << ";" << compThroughput << ";" << decompThroughput << ";"<< totalBytes <<";" << numBlocks << ";" << totalCompressedSize <<  "\n";
+                     << "Standard_Block_Parallel" << ";" << compRatio << ";" << totalCompTime << ";"
+                     << totalDecompTime << ";" << compThroughput << ";" << decompThroughput <<  "\n";
         }
 
         // [B] Full Compression Without Blocking (Non-blocking) - Snappy
@@ -1275,8 +1297,8 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
               totalBytes, pi_full.total_time_compressed, pi_full.total_time_decompressed);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << "N/A" << ";"
-                     << "Full" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
-                     << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << 1 << ";" << compressedSize << "\n";
+                     << "Standard(Non-blocking)" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
+                     << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput  << "\n";
         }
 
         // [C] Decomposed Compression with Blocking Parallel (Snappy)
@@ -1345,8 +1367,8 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";" << configStr << ";"
-                       << "Chunk-decompose_Parallel" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << numBlocks << ";" << totalCompressedSize << "\n";
+                       << "Chunk-TDT_Parallel" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
+                       << compThroughput << ";" << decompThroughput << "\n";
           }
         }
         // [D] Decomposed Compression without Chunking (Snappy)
@@ -1382,8 +1404,8 @@ int main(int argc, char* argv[]) {
           double compRatio = calculateCompressionRatio(totalSize, totalCompressedSize);
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalSize, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << configStr << ";"
-                     << "Decompose_NonChunked" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << 1 << ";" << totalCompressedSize << "\n";
+                     << "TDT_NonChunked" << ";" << compRatio << ";" << totalCompTime << ";" << totalDecompTime << ";"
+                     << compThroughput << ";" << decompThroughput<< "\n";
         }
         // [E] Decomposed Then Chunked Parallel Compression (Snappy)
         for (const auto& componentConfig : componentConfigurationsList) {
@@ -1426,8 +1448,8 @@ int main(int argc, char* argv[]) {
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
                 totalSize, pi_chunk.total_time_compressed, pi_chunk.total_time_decompressed);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";" << configStr << ";"
-                       << "Decompose_Chunk_Parallel" << ";" << compRatio << ";" << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << -1 << ";" << totalCompressedSize << "\n";
+                       << "TDT_Chunk_Parallel" << ";" << compRatio << ";" << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
+                       << compThroughput << ";" << decompThroughput << "\n";
           }
         }
       }
@@ -1489,9 +1511,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] =
               calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                     << "N/A" << ";" << "Chunked_parallel" << ";" << compRatio << ";"
+                     << "N/A" << ";" << "Standard_Chunked_parallel" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";"<< totalBytes <<";" << numBlocks << ";" << totalCompressedSize << "\n";
+                     << compThroughput << ";" << decompThroughput  << "\n";
         }
 
         // ------------------------------
@@ -1514,9 +1536,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
               totalBytes, pi_full.total_time_compressed, pi_full.total_time_decompressed);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << "N/A" << ";"
-                     << "Full" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
+                     << "Standard(Non-blocking)" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
                      << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput
-                     << ";" << totalBytes <<";" << 1 << ";" << compressedSize << "\n";
+                     << "\n";
         }
 
         // ------------------------------
@@ -1595,9 +1617,9 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Chunked_Decompose_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "Chunked_TDT_Parallel" << ";" << compRatio << ";"
                        << totalCompTime << ";" << totalDecompTime << ";"
-                       << compThroughput << ";" << decompThroughput << ";"<< totalBytes <<";" << numBlocks << ";" << totalCompressedSize << "\n";
+                       << compThroughput << ";" << decompThroughput << "\n";
           }
         }
 
@@ -1646,9 +1668,9 @@ int main(int argc, char* argv[]) {
           double compRatio = calculateCompressionRatio(totalSize, totalCompressedSize);
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalSize, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";"
-                     << configStr << ";" << "Decompose_NonChunked" << ";" << compRatio << ";"
+                     << configStr << ";" << "TDT_NonChunked" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << 1 << ";" << totalCompressedSize << "\n";
+                     << compThroughput << ";" << decompThroughput  << "\n";
         }
 
         // ------------------------------
@@ -1694,12 +1716,442 @@ int main(int argc, char* argv[]) {
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
                 totalSize, pi_chunk.total_time_compressed, pi_chunk.total_time_decompressed);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Decompose_Chunk_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "TDT_Chunk_Parallel" << ";" << compRatio << ";"
                        << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" <<-1 << ";" << totalCompressedSize << "\n";
+                       << compThroughput << ";" << decompThroughput << "\n";
           }
         }
       }
+#ifdef TDT_HAVE_BLOSC2
+else if (method == "blosc") {
+  int bloscLevel   = 5;
+  const char* bloscCodec = "zstd";    // "zstd","lz4","blosclz","zlib"
+  int blosc_typesize = (precisionBits == 64 ? 8 :
+                        precisionBits == 32 ? 4 : 2);
+  //int bloscShuffle = BLOSC_SHUFFLE;
+  int bloscShuffle = BLOSC_NOSHUFFLE;
+  // ===============================
+  // A) Full compression — chunked/parallel
+  // ===============================
+  for (size_t bs : blockSizes) {
+    std::cout << "Testing (Blosc) with block size = " << bs << " bytes.\n";
+
+    const size_t totalSize = globalByteArray.size();
+    const size_t numBlocks = (totalSize + bs - 1) / bs;
+
+    size_t totalCompressedSize = 0;
+    double totalCompTime = 0.0, totalDecompTime = 0.0;
+
+    std::vector<std::vector<uint8_t>> compressedBlocks(numBlocks);
+    std::vector<double> blockCompTimes(numBlocks, 0.0);
+    std::vector<double> blockDecompTimes(numBlocks, 0.0);
+
+    omp_set_num_threads(userThreads);
+
+    auto compStartOverall = std::chrono::high_resolution_clock::now();
+#pragma omp parallel for schedule(static)
+    for (int i = 0; i < (int)numBlocks; ++i) {
+      size_t start = (size_t)i * bs;
+      size_t end   = std::min(start + bs, totalSize);
+      std::vector<uint8_t> block(globalByteArray.begin() + start, globalByteArray.begin() + end);
+
+      auto t0 = std::chrono::high_resolution_clock::now();
+      size_t csz = compressWithBlosc2(block, compressedBlocks[i],
+                                      bloscLevel, bloscCodec,
+                                      blosc_typesize, userThreads, bloscShuffle);
+      auto t1 = std::chrono::high_resolution_clock::now();
+      blockCompTimes[i] = std::chrono::duration<double>(t1 - t0).count();
+
+#pragma omp atomic
+      totalCompressedSize += csz;
+    }
+    auto compEndOverall = std::chrono::high_resolution_clock::now();
+    totalCompTime = std::chrono::duration<double>(compEndOverall - compStartOverall).count();
+
+    std::vector<uint8_t> finalReconstructed(totalSize, 0);
+    double decompStartOverall = omp_get_wtime();
+#pragma omp parallel for schedule(static)
+    for (int i = 0; i < (int)numBlocks; ++i) {
+      size_t start = (size_t)i * bs;
+      size_t end   = std::min(start + bs, totalSize);
+      size_t len   = end - start;
+
+      double t0 = omp_get_wtime();
+      std::vector<uint8_t> decompBlock;
+      decompressWithBlosc2(compressedBlocks[i], decompBlock, len);
+      double t1 = omp_get_wtime();
+
+      blockDecompTimes[i] = t1 - t0;
+      std::copy(decompBlock.begin(), decompBlock.end(), finalReconstructed.begin() + start);
+    }
+    double decompEndOverall = omp_get_wtime();
+    totalDecompTime = decompEndOverall - decompStartOverall;
+
+    if (finalReconstructed == globalByteArray)
+      std::cout << "[INFO] (Blosc) Reconstructed data matches the original (PARALLEL).\n";
+    else
+      std::cerr << "[ERROR] (Blosc) Reconstructed data does NOT match the original (PARALLEL).\n";
+
+    double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
+    auto [ct, dt] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
+    outputFile << recordIndex++ << ";" << datasetName << ";" << userThreads << ";" << bs << ";"
+               << "N/A" << ";" << "Standard_Block_Parallel" << ";" << compRatio << ";"
+               << totalCompTime << ";" << totalDecompTime << ";" << ct << ";" << dt << "\n";
+  }
+
+  // ===============================
+  // B) Full compression — non-chunked
+  // ===============================
+  {
+    ProfilingInfo pi_full;
+    pi_full.type = "Blosc Full Compression (Non-blocking)";
+    std::vector<uint8_t> compressedData, decompressedData;
+
+    auto t0 = std::chrono::high_resolution_clock::now();
+    size_t csz = compressWithBlosc2(globalByteArray, compressedData,
+                                    bloscLevel, bloscCodec,
+                                    blosc_typesize, userThreads, bloscShuffle);
+    auto t1 = std::chrono::high_resolution_clock::now();
+    pi_full.total_time_compressed = std::chrono::duration<double>(t1 - t0).count();
+
+    t0 = std::chrono::high_resolution_clock::now();
+    decompressWithBlosc2(compressedData, decompressedData, globalByteArray.size());
+    t1 = std::chrono::high_resolution_clock::now();
+    pi_full.total_time_decompressed = std::chrono::duration<double>(t1 - t0).count();
+
+    if (decompressedData == globalByteArray)
+      std::cout << "[INFO] (Blosc) Reconstructed data matches the original (NON-BLOCKING).\n";
+    else
+      std::cerr << "[ERROR] (Blosc) Reconstructed data does NOT match the original (NON-BLOCKING).\n";
+
+    double compRatio = calculateCompressionRatio(totalBytes, csz);
+    auto [ct, dt] = calculateCompDecomThroughput(totalBytes,
+                                                 pi_full.total_time_compressed,
+                                                 pi_full.total_time_decompressed);
+
+    outputFile << recordIndex++ << ";" << datasetName << ";" << userThreads << ";" << "N/A" << ";"
+               << "N/A" << ";" << "Standard(Non-blocking)" << ";" << compRatio << ";"
+               << pi_full.total_time_compressed << ";" << pi_full.total_time_decompressed << ";"
+               << ct << ";" << dt << "\n";
+  }
+
+  // ===============================
+  // C) Decomposed compression — chunked/parallel (per block)
+  // ===============================
+  for (const auto& componentConfig : componentConfigurationsList) {
+    std::string configStr = configToString1(componentConfig);
+    std::cout << "\n[Blosc] Decomposed (per-block) with config: " << configStr << "\n";
+
+    for (size_t bs : blockSizes) {
+      std::cout << "Testing (Blosc Decomposed) with block size = " << bs << " bytes.\n";
+
+      const size_t totalSize = globalByteArray.size();
+      const size_t numBlocks = (totalSize + bs - 1) / bs;
+
+      size_t totalCompressedSize = 0;
+      double totalCompTime = 0.0, totalDecompTime = 0.0;
+
+      // For each block: vector of per-component compressed buffers
+      std::vector<std::vector<std::vector<uint8_t>>> allCompressedBlocks(numBlocks);
+      std::vector<double> blockCompTimes(numBlocks, 0.0);
+      std::vector<double> blockDecompTimes(numBlocks, 0.0);
+
+      omp_set_num_threads(userThreads);
+
+      auto compStartOverall = std::chrono::high_resolution_clock::now();
+#pragma omp parallel for schedule(static)
+      for (int bi = 0; bi < (int)numBlocks; ++bi) {
+        size_t start = (size_t)bi * bs;
+        size_t end   = std::min(start + bs, totalSize);
+        size_t len   = end - start;
+
+        // Decompose this block according to componentConfig
+        // Compute per-element size and count
+        size_t bytesPerElem = 0;
+        for (auto& g : componentConfig) bytesPerElem += g.size();
+        size_t numElems = len / bytesPerElem;
+
+        auto t0 = std::chrono::high_resolution_clock::now();
+
+        // Build raw component buffers
+        std::vector<std::vector<uint8_t>> components(componentConfig.size());
+        for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+          components[ci].resize(numElems * componentConfig[ci].size());
+        }
+        const uint8_t* src = globalByteArray.data() + start;
+        for (size_t e = 0; e < numElems; ++e) {
+          size_t base = e * bytesPerElem;
+          for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+            const auto& grp = componentConfig[ci];
+            size_t grpSize = grp.size();
+            size_t wpos = e * grpSize;
+            for (size_t k = 0; k < grpSize; ++k) {
+              size_t idxInElem = grp[k] - 1; // 1-based indices
+              components[ci][wpos + k] = src[base + idxInElem];
+            }
+          }
+        }
+
+        // Compress each component with Blosc
+        std::vector<std::vector<uint8_t>> compCompressed(componentConfig.size());
+        size_t localCompressed = 0;
+        for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+          localCompressed += compressWithBlosc2(components[ci], compCompressed[ci],
+                                                bloscLevel, bloscCodec,
+                                                blosc_typesize, userThreads, bloscShuffle);
+        }
+
+        auto t1 = std::chrono::high_resolution_clock::now();
+        blockCompTimes[bi] = std::chrono::duration<double>(t1 - t0).count();
+        allCompressedBlocks[bi] = std::move(compCompressed);
+
+#pragma omp atomic
+        totalCompressedSize += localCompressed;
+      }
+      auto compEndOverall = std::chrono::high_resolution_clock::now();
+      totalCompTime = std::chrono::duration<double>(compEndOverall - compStartOverall).count();
+
+      // Decompress & reassemble
+      std::vector<uint8_t> finalReconstructed(totalSize, 0);
+      double decompStartOverall = omp_get_wtime();
+#pragma omp parallel for schedule(static)
+      for (int bi = 0; bi < (int)numBlocks; ++bi) {
+        size_t start = (size_t)bi * bs;
+        size_t end   = std::min(start + bs, totalSize);
+        size_t len   = end - start;
+
+        // Recreate raw components
+        size_t bytesPerElem = 0;
+        for (auto& g : componentConfig) bytesPerElem += g.size();
+        size_t numElems = len / bytesPerElem;
+
+        auto t0 = omp_get_wtime();
+
+        // Decompress each component
+        std::vector<std::vector<uint8_t>> comps(componentConfig.size());
+        for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+          comps[ci].resize(numElems * componentConfig[ci].size());
+          decompressWithBlosc2(allCompressedBlocks[bi][ci], comps[ci], comps[ci].size());
+        }
+
+        // Reassemble into a contiguous block
+        for (size_t e = 0; e < numElems; ++e) {
+          size_t base = e * bytesPerElem;
+          for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+            const auto& grp = componentConfig[ci];
+            size_t grpSize = grp.size();
+            size_t rpos = e * grpSize;
+            for (size_t k = 0; k < grpSize; ++k) {
+              size_t idxInElem = grp[k] - 1;
+              finalReconstructed[start + base + idxInElem] = comps[ci][rpos + k];
+            }
+          }
+        }
+
+        auto t1 = omp_get_wtime();
+        blockDecompTimes[bi] = t1 - t0;
+      }
+      double decompEndOverall = omp_get_wtime();
+      totalDecompTime = decompEndOverall - decompStartOverall;
+
+      if (finalReconstructed == globalByteArray)
+        std::cout << "[INFO] (Blosc Decomposed) Reconstructed data matches the original.\n";
+      else
+        std::cerr << "[ERROR] (Blosc Decomposed) Reconstructed data does NOT match the original.\n";
+
+      double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
+      auto [ct, dt] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
+      outputFile << recordIndex++ << ";" << datasetName << ";" << userThreads << ";" << bs << ";"
+                 << configStr << ";" << "Chunked_TDT_Parallel" << ";" << compRatio << ";"
+                 << totalCompTime << ";" << totalDecompTime << ";" << ct << ";" << dt << "\n";
+    }
+  }
+
+  // ===============================
+  // D) Decomposed compression — non-chunked (whole buffer)
+  // ===============================
+  for (const auto& componentConfig : componentConfigurationsList) {
+    std::string configStr = configToString1(componentConfig);
+    std::cout << "\n[Blosc] Decomposed (whole buffer) with config: " << configStr << "\n";
+
+    const size_t totalSize = globalByteArray.size();
+
+    // Decompose whole buffer
+    size_t bytesPerElem = 0;
+    for (auto& g : componentConfig) bytesPerElem += g.size();
+    size_t numElems = totalSize / bytesPerElem;
+
+    auto compStart = std::chrono::high_resolution_clock::now();
+    std::vector<std::vector<uint8_t>> components(componentConfig.size());
+    for (size_t ci = 0; ci < componentConfig.size(); ++ci)
+      components[ci].resize(numElems * componentConfig[ci].size());
+
+    for (size_t e = 0; e < numElems; ++e) {
+      size_t base = e * bytesPerElem;
+      for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+        const auto& grp = componentConfig[ci];
+        size_t grpSize = grp.size();
+        size_t wpos = e * grpSize;
+        for (size_t k = 0; k < grpSize; ++k) {
+          size_t idxInElem = grp[k] - 1;
+          components[ci][wpos + k] = globalByteArray[base + idxInElem];
+        }
+      }
+    }
+
+    // Compress each component
+    size_t totalCompressedSize = 0;
+    std::vector<std::vector<uint8_t>> compCompressed(componentConfig.size());
+    for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+      totalCompressedSize += compressWithBlosc2(components[ci], compCompressed[ci],
+                                                bloscLevel, bloscCodec,
+                                                blosc_typesize, userThreads, bloscShuffle);
+    }
+    auto compEnd = std::chrono::high_resolution_clock::now();
+    double totalCompTime = std::chrono::duration<double>(compEnd - compStart).count();
+
+    // Decompress & reassemble
+    auto decompStart = std::chrono::high_resolution_clock::now();
+    std::vector<std::vector<uint8_t>> comps(componentConfig.size());
+    for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+      comps[ci].resize(numElems * componentConfig[ci].size());
+      decompressWithBlosc2(compCompressed[ci], comps[ci], comps[ci].size());
+    }
+    std::vector<uint8_t> finalReconstructed(totalSize, 0);
+    for (size_t e = 0; e < numElems; ++e) {
+      size_t base = e * bytesPerElem;
+      for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+        const auto& grp = componentConfig[ci];
+        size_t grpSize = grp.size();
+        size_t rpos = e * grpSize;
+        for (size_t k = 0; k < grpSize; ++k) {
+          size_t idxInElem = grp[k] - 1;
+          finalReconstructed[base + idxInElem] = comps[ci][rpos + k];
+        }
+      }
+    }
+    auto decompEnd = std::chrono::high_resolution_clock::now();
+    double totalDecompTime = std::chrono::duration<double>(decompEnd - decompStart).count();
+
+    if (finalReconstructed == globalByteArray)
+      std::cout << "[INFO] (Blosc TDT Non-chunked) Reconstructed matches original.\n";
+    else
+      std::cerr << "[ERROR] (Blosc TDT Non-chunked) Mismatch vs original.\n";
+
+    double compRatio = calculateCompressionRatio(totalSize, totalCompressedSize);
+    auto [ct, dt] = calculateCompDecomThroughput(totalSize, totalCompTime, totalDecompTime);
+    outputFile << recordIndex++ << ";" << datasetName << ";" << userThreads << ";" << "N/A" << ";"
+               << configStr << ";" << "TDT_NonChunked" << ";" << compRatio << ";"
+               << totalCompTime << ";" << totalDecompTime << ";" << ct << ";" << dt << "\n";
+  }
+
+  // ===============================
+  // E) Decomposed-then-chunked (whole buffer decomposed, then chunk each component)
+  // ===============================
+  for (const auto& componentConfig : componentConfigurationsList) {
+    std::string configStr = configToString1(componentConfig);
+    std::cout << "\n[Blosc] Decomposed-then-chunked with config: " << configStr << "\n";
+
+    const size_t totalSize = globalByteArray.size();
+    size_t bytesPerElem = 0;
+    for (auto& g : componentConfig) bytesPerElem += g.size();
+    size_t numElems = totalSize / bytesPerElem;
+
+    for (size_t bs : blockSizes) {
+      // Decompose full data
+      std::vector<std::vector<uint8_t>> components(componentConfig.size());
+      for (size_t ci = 0; ci < componentConfig.size(); ++ci)
+        components[ci].resize(numElems * componentConfig[ci].size());
+
+      for (size_t e = 0; e < numElems; ++e) {
+        size_t base = e * bytesPerElem;
+        for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+          const auto& grp = componentConfig[ci];
+          size_t grpSize = grp.size();
+          size_t wpos = e * grpSize;
+          for (size_t k = 0; k < grpSize; ++k) {
+            size_t idxInElem = grp[k] - 1;
+            components[ci][wpos + k] = globalByteArray[base + idxInElem];
+          }
+        }
+      }
+
+      double compStart = omp_get_wtime();
+      size_t totalCompressedSize = 0;
+      // For each component: chunk & compress
+      std::vector<std::vector<std::vector<uint8_t>>> compressedBlocks(componentConfig.size());
+#pragma omp parallel for schedule(static) num_threads(userThreads)
+      for (int ci = 0; ci < (int)componentConfig.size(); ++ci) {
+        const auto& compData = components[ci];
+        size_t compSize = compData.size();
+        size_t nChunks = (compSize + bs - 1) / bs;
+        std::vector<std::vector<uint8_t>> out(nChunks);
+        size_t local = 0;
+        for (size_t ch = 0; ch < nChunks; ++ch) {
+          size_t s = ch * bs;
+          size_t e = std::min(s + bs, compSize);
+          std::vector<uint8_t> slice(compData.begin() + s, compData.begin() + e);
+          local += compressWithBlosc2(slice, out[ch],
+                                      bloscLevel, bloscCodec,
+                                      blosc_typesize, userThreads, bloscShuffle);
+        }
+        compressedBlocks[ci] = std::move(out);
+#pragma omp atomic
+        totalCompressedSize += local;
+      }
+      double compEnd = omp_get_wtime();
+      double totalCompTime = compEnd - compStart;
+
+      // Decompress & reassemble
+      double decompStart = omp_get_wtime();
+      std::vector<std::vector<uint8_t>> comps(componentConfig.size());
+#pragma omp parallel for schedule(static) num_threads(userThreads)
+      for (int ci = 0; ci < (int)componentConfig.size(); ++ci) {
+        size_t expected = numElems * componentConfig[ci].size();
+        std::vector<uint8_t> tmp(expected);
+        size_t offset = 0;
+        for (const auto& chunk : compressedBlocks[ci]) {
+          size_t remain = expected - offset;
+          size_t origChunk = std::min(bs, remain);
+          std::vector<uint8_t> dec;
+          decompressWithBlosc2(chunk, dec, origChunk);
+          std::copy(dec.begin(), dec.end(), tmp.begin() + offset);
+          offset += origChunk;
+        }
+        comps[ci] = std::move(tmp);
+      }
+
+      std::vector<uint8_t> finalReconstructed(totalSize, 0);
+      for (size_t e = 0; e < numElems; ++e) {
+        size_t base = e * bytesPerElem;
+        for (size_t ci = 0; ci < componentConfig.size(); ++ci) {
+          const auto& grp = componentConfig[ci];
+          size_t grpSize = grp.size();
+          size_t rpos = e * grpSize;
+          for (size_t k = 0; k < grpSize; ++k) {
+            size_t idxInElem = grp[k] - 1;
+            finalReconstructed[base + idxInElem] = comps[ci][rpos + k];
+          }
+        }
+      }
+      double decompEnd = omp_get_wtime();
+      double totalDecompTime = decompEnd - decompStart;
+
+      if (finalReconstructed == globalByteArray)
+        std::cout << "[INFO] (Blosc TDT Chunked) Final reconstructed data matches the original.\n";
+      else
+        std::cerr << "[ERROR] (Blosc TDT Chunked) Mismatch vs original.\n";
+
+      double compRatio = calculateCompressionRatio(totalSize, totalCompressedSize);
+      auto [ct, dt] = calculateCompDecomThroughput(totalSize, totalCompTime, totalDecompTime);
+      outputFile << recordIndex++ << ";" << datasetName << ";" << userThreads << ";" << bs << ";"
+                 << configStr << ";" << "TDT_Chunk_Parallel" << ";" << compRatio << ";"
+                 << totalCompTime << ";" << totalDecompTime << ";" << ct << ";" << dt << "\n";
+    }
+  }
+}
+
+#endif
       else if (method == "lz4") {
          // ------------------------------
         // A. FULL COMPRESSION WITH BLOCKING - PARALLEL (LZ4)
@@ -1758,9 +2210,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] =
               calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                     << "N/A" << ";" << "Chunked_parallel" << ";" << compRatio << ";"
+                     << "N/A" << ";" << "Standard_Chunked_parallel" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << numBlocks << ";" << totalCompressedSize << "\n";
+                     << compThroughput << ";" << decompThroughput << "\n";
         }
 
         // ------------------------------
@@ -1783,9 +2235,9 @@ int main(int argc, char* argv[]) {
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
               totalBytes, pi_full.total_time_compressed, pi_full.total_time_decompressed);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";" << "N/A" << ";"
-                     << "Full" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
+                     << "Standard(Non-blocking)" << ";" << compRatio << ";" << pi_full.total_time_compressed << ";"
                      << pi_full.total_time_decompressed << ";" << compThroughput << ";" << decompThroughput
-                     << ";" << rowCount << "\n";
+                    << "\n";
         }
 
         // ------------------------------
@@ -1865,9 +2317,9 @@ int main(int argc, char* argv[]) {
             double compRatio = calculateCompressionRatio(totalBytes, totalCompressedSize);
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalBytes, totalCompTime, totalDecompTime);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Chunked_Decompose_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "Chunked_TDT_Parallel" << ";" << compRatio << ";"
                        << totalCompTime << ";" << totalDecompTime << ";"
-                       << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << numBlocks << ";" << totalCompressedSize << "\n";
+                       << compThroughput << ";" << decompThroughput  << "\n";
           }
         }
 
@@ -1913,9 +2365,9 @@ int main(int argc, char* argv[]) {
           double compRatio = calculateCompressionRatio(totalSize, totalCompressedSize);
           auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(totalSize, totalCompTime, totalDecompTime);
           outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << "N/A" << ";"
-                     << configStr << ";" << "Decompose_NonChunked" << ";" << compRatio << ";"
+                     << configStr << ";" << "TDT_NonChunked" << ";" << compRatio << ";"
                      << totalCompTime << ";" << totalDecompTime << ";"
-                     << compThroughput << ";" << decompThroughput << ";" << totalBytes <<";" << 1 << ";" << totalCompressedSize <<"\n";
+                     << compThroughput << ";" << decompThroughput <<"\n";
         }
 
         // ------------------------------
@@ -1961,9 +2413,9 @@ int main(int argc, char* argv[]) {
             auto [compThroughput, decompThroughput] = calculateCompDecomThroughput(
                 totalSize, pi_chunk.total_time_compressed, pi_chunk.total_time_decompressed);
             outputFile << recordIndex++ << ";" << datasetName << ";" << numThreads << ";" << bs << ";"
-                       << configStr << ";" << "Decompose_Chunk_Parallel" << ";" << compRatio << ";"
+                       << configStr << ";" << "TDT_Chunk_Parallel" << ";" << compRatio << ";"
                        << pi_chunk.total_time_compressed << ";" << pi_chunk.total_time_decompressed << ";"
-                       << compThroughput << ";" << decompThroughput << ";"<< totalBytes <<";" << -1 << ";" << totalCompressedSize <<"\n";
+                       << compThroughput << ";" << decompThroughput  <<"\n";
           }
         }
       }

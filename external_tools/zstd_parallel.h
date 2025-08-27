@@ -21,8 +21,9 @@ extern std::vector<uint8_t> globalByteArray;
 inline size_t compressWithZstd(
     const std::vector<uint8_t>& data,
     std::vector<uint8_t>& compressedData,
-    int compressionLevel = 3
+    int compressionLevel = 19
 ) {
+  compressionLevel = 19;
     size_t cBuffSize = ZSTD_compressBound(data.size());
     compressedData.resize(cBuffSize);
 
@@ -134,7 +135,7 @@ inline size_t zstdCompression(
     ProfilingInfo &pi,
     std::vector<uint8_t>& compressedData
 ) {
-    size_t cSize = compressWithZstd(data, compressedData, 3);
+    size_t cSize = compressWithZstd(data, compressedData, 1);
     pi.type = "FullCompression";
     return cSize;
 }
@@ -212,7 +213,7 @@ inline size_t zstdFusedDecomposedParallel(
             double t3 = omp_get_wtime();
             std::vector<uint8_t> compData;
             // Use the Zstd compression routine on the component buffer.
-            size_t cSize = compressWithZstd(componentBuffer, compData, 3);
+            size_t cSize = compressWithZstd(componentBuffer, compData, 1);
             double t4 = omp_get_wtime();
             localCompTime = t4 - t3;
 
@@ -311,7 +312,7 @@ inline size_t zstdDecomposedThenChunkedParallelCompression(
             size_t currentBlockSize = std::min(chunkBlockSize, compDataSize - offset);
             std::vector<uint8_t> chunkData(compData.begin() + offset, compData.begin() + offset + currentBlockSize);
             std::vector<uint8_t> compBlock;
-            size_t cSize = compressWithZstd(chunkData, compBlock, 3);
+            size_t cSize = compressWithZstd(chunkData, compBlock, 1);
             compCompressed[chunk] = compBlock;
             totalCompressedSize += cSize;
         }

@@ -57,7 +57,7 @@ def sliding_window_entropy(byte_array, window_size):
 ####################
 # Data Extraction
 ####################
-folder_path = "/mnt/c/Users/jamalids/Downloads/dataset/OBS/fig1"
+folder_path = r"C:\Users\jamalids\Downloads\solar-wind\New folder"
 tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
 if not tsv_files:
     raise ValueError("No TSV files found in folder: " + folder_path)
@@ -108,7 +108,7 @@ for i, ent in enumerate(entropy_components):
 
 #plt.xlabel("Window Index (Block Number)")
 plt.ylabel("Entropy (bits)")
-plt.legend()
+plt.legend(loc='upper right')
 plt.tight_layout()
-plt.savefig("/mnt/c/Users/jamalids/Downloads/entropy_aligned_plot.pdf", bbox_inches='tight')
+plt.savefig(r"C:\Users\jamalids\Downloads\solar-wind\New folder\entropy_aligned_plot.pdf", bbox_inches='tight')
 plt.close()

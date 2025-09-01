@@ -106,7 +106,7 @@ def analyze_data(data_set_list, data_set_word):
     return entropy_list, WE, entropy_word, max_rep_lst, uniq_ratio_lst
 
 
-def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=None, m=4, chuck_no=-1, contig_order=True, out_log_dir=''):
+def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=[((0,), (1, ),(2,), (3,))], m=4, chuck_no=-1, contig_order=True, out_log_dir=''):
     type_byte = np.uint8
     if not given_decomp:
         all_4, len_4 = find_all_combinations(possible_sum(m), m, contig_order)
@@ -170,19 +170,20 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
         stats['max rep'] = list_to_string(rle_max)
         stats['unique ratio'] = list_to_string(uniq_ratio)
         stat_array.append(stats)
+        stats_df.to_csv(fr'C:\Users\jamalids\Downloads\tpc-catalog\{dataset_name}_decomposition.csv', index=False)
         if out_log_dir != '' and (((idx+1) % 20 == 0) or ((idx+1) == len(all_4))):
             # store stats in a csv file
             stats_df = pd.DataFrame(stat_array)
             if not os.path.exists(out_log_dir):
                 os.makedirs(out_log_dir)
-            stats_df.to_csv(f'{out_log_dir}/{dataset_name}_decomposition_stats.csv', index=False)
+            stats_df.to_csv(fr'C:\Users\jamalids\Downloads\tpc-catalog\{dataset_name}_decomposition.csv', index=False)
     return stat_array
 
 
 # use argparser to get the dataset path
 def main():
     # Folder containing the datasets
-    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/test"
+    dataset_folder = r"C:\Users\jamalids\Downloads\dataset\OBS\test"
     m = 4  # For float32
     # chunk_size = 65536
     chunk_size = -1  # If not -1, we do block-based
@@ -218,9 +219,9 @@ def main():
         if chunk_size == -1:
             comp_tool_dict = {
                 # 'huffman_compress': huffman_compress,
-                 'zstd': zstd_comp,
-                # 'zlib': zlib_comp,
-                 #'bz2': bz2_comp,
+                 #'zstd': zstd_comp,
+                 #'zlib': zlib_comp,
+                'bz2': bz2_comp,
                 # 'snappy': snappy_comp,
                  #'fastlz': fastlz_compress,
                 # 'rle': rle_compress,
@@ -261,6 +262,6 @@ def main():
             stats_df = pd.DataFrame(stats_array)
             if not os.path.exists('logs'):
                 os.makedirs('logs')
-            stats_df.to_csv(f'logs-snappy/{dataset_name}_decomposition_streaming_stats.csv', index=False)
+            stats_df.to_csv(fr'C:\Users\jamalids\Downloads\tpc-catalog\{dataset_name}_decomposition_streaming_stats.csv', index=False)
 if __name__ == "__main__":
     main()

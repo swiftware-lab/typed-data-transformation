@@ -5,14 +5,14 @@ from scipy.stats import gmean
 # 1.  READ + MERGE
 # ---------------------------------------------------------------
 files = {
-    'lz4':    '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/lz4.csv',
-    'snappy': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/snappy.csv',
-    'zlib':   '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/zlib.csv',
-    'zstd':   '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/zstd.csv',
-    'bzip':   '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/bzip.csv',
-   # 'FastLZ': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/fastlz.csv',
-    'nvCOMP': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/nvcomp.csv'
-   # 'FastLZ': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/fastlz.csv'
+    'lz4':    r'C:\Users\jamalids\Downloads\figs\results\fig7\lz4.csv',
+    'snappy': r'C:\Users\jamalids\Downloads\figs\results\fig7\snappy.csv',
+    'zlib':   r'C:\Users\jamalids\Downloads\figs\results\fig7\zlib.csv',
+    'zstd':   r'C:\Users\jamalids\Downloads\figs\results\fig7\zstd.csv',
+    'bzip':   r'C:\Users\jamalids\Downloads\figs\results\fig7/bzip.csv',
+   # 'FastLZ': r'C:\Users\jamalids\Downloads\figs\results\fig7/fastlz.csv',
+    'nvCOMP': r'C:\Users\jamalids\Downloads\figs\results\fig7\nvcomp.csv'
+   # 'FastLZ': r'C:\Users\jamalids\Downloads\figs\results\fig7/fastlz.csv'
 }
 
 dfs = []
@@ -32,9 +32,9 @@ combined_df['RunType'] = combined_df['RunType'].replace({
     "Chunked_parallel":          "standard"
 })
 
-combined_df.to_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+combined_df.to_csv(r"C:\Users\jamalids\Downloads\combined_df.csv")
 # Load combined dataset
-df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+df = pd.read_csv(r"C:\Users\jamalids\Downloads\combined_df.csv")
 
 # Filter for TDT and standard run types
 df_filtered = df[df["RunType"].isin(["TDT", "standard"])]
@@ -118,7 +118,7 @@ import pandas as pd
 from scipy.stats import gmean
 
 # Load and normalize data
-combined_df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+combined_df = pd.read_csv(r"C:\Users\jamalids\Downloads\combined_df.csv")
 bad_datasets = [
     "ts_gas_f32",
     "phone_gyro_f64",

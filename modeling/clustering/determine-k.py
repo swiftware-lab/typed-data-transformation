@@ -245,7 +245,7 @@ def run_analysis(folder_path):
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path =  r"C:\Users\jamalids\Downloads\dataset\OBS"
+    folder_path =  r"C:\Users\jamalids\Downloads\dataset\DB"
     run_analysis(folder_path)
 # def run_analysis(folder_path):
 #     if not os.path.isdir(folder_path):

@@ -442,5 +442,5 @@ def run_analysis(folder_path):
 
 ################## 6) Entry Point ##################
 if __name__ == "__main__":
-    folder_path = r"C:\Users\jamalids\Downloads\dataset\High-Entropy\32\TEST"
+    folder_path = r"C:\Users\jamalids\Downloads\dataset\HPC"
     run_analysis(folder_path)

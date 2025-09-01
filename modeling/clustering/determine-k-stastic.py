@@ -163,26 +163,29 @@ def run_analysis(folder_path):
     all_samples = []
     for fname in tsv_files:
         fpath = os.path.join(folder_path, fname)
-        try:
-            df = pd.read_csv(fpath, sep='\t', header=None)
-            series_data = pd.Series(df.values[:, 1].astype(np.float64))
-            ten_percent = max(1, int(0.3 * len(series_data)))
-            sampled_df = series_data.sample(n=ten_percent, random_state=42)
-            all_samples.append(sampled_df)
-        except Exception as e:
-            print("Failed to process", fname, e)
-            continue
+    #     try:
+    #        df = pd.read_csv(fpath, sep='\t', header=None)
+    #        series_data = pd.Series(df.values[:, 1].astype(np.float64))
+    #        ten_percent = max(1, int(0.3 * len(series_data)))
+    #        sampled_df = series_data.sample(n=ten_percent, random_state=42)
+    #        all_samples.append(sampled_df)
+    #     except Exception as e:
+    #         print("Failed to process", fname, e)
+    #         continue
+    #
+    # if not all_samples:
+    #     print("No data sampled.")
+    #     return
 
-    if not all_samples:
-        print("No data sampled.")
-        return
+    #merged_df = pd.concat(all_samples, ignore_index=True)
+    df=pd.read_csv(fpath, sep='\t', header=None)
+    merged_df = pd.Series(df.values[:, 1].astype(np.float32))
 
-    merged_df = pd.concat(all_samples, ignore_index=True)
 
     # -------------------- STEP 2: Process merged dataset --------------------
     print("Processing merged dataset of shape:", merged_df.shape)
     try:
-        numeric_vals = merged_df.astype(np.float64)
+        numeric_vals = merged_df.astype(np.float32)
         flattened = numeric_vals.values.flatten().tobytes()
 
         arr = np.frombuffer(flattened, dtype=np.uint8)
@@ -190,7 +193,7 @@ def run_analysis(folder_path):
         print("Error processing merged dataset:", e)
         return
 
-    byte_groups = [arr[i::8] for i in range(8)]
+    byte_groups = [arr[i::4] for i in range(4)]
     n_groups = len(byte_groups)
     entire_arr_2d = [arr.reshape(1, -1)]
 
@@ -201,7 +204,7 @@ def run_analysis(folder_path):
             continue
 
         linked = linkage(feature_matrix, method='complete')
-        max_k = min(8, feature_matrix.shape[0])
+        max_k = min(4, feature_matrix.shape[0])
         for k_val in range(2, max_k + 1):
             labels_k = fcluster(linked, k_val, criterion='maxclust')
 
@@ -251,5 +254,5 @@ def run_analysis(folder_path):
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path = r"C:\Users\jamalids\Downloads\dataset\HPC-64"
+    folder_path = r"C:\Users\jamalids\Downloads\dataset\HPC"
     run_analysis(folder_path)

@@ -62,11 +62,11 @@ def process_and_plot(directory_path, save_prefix, col_name, bar_color="#4E79A7")
     if "Index" in combined_df.columns:
         combined_df.drop(columns=["Index"], inplace=True)
 
-    combined_path = Path(f"/mnt/c/Users/jamalids/Downloads/figs/combined_all_{save_prefix}.csv")
+    combined_path = Path(r'C:\Users\jamalids\Downloads\figs\combined_all_{save_prefix}.csv')
     combined_df.to_csv(combined_path, index=False)
 
     # Step 2: Load meta
-    meta_path = Path("/mnt/c/Users/jamalids/Downloads/figs/DatasetIdMapping.csv")
+    meta_path = Path(r'C:\Users\jamalids\Downloads\figs\DatasetIdMapping.csv')
     main_df = pd.read_csv(combined_path)
     meta_df = pd.read_csv(meta_path)
 
@@ -122,7 +122,7 @@ def process_and_plot(directory_path, save_prefix, col_name, bar_color="#4E79A7")
 
     fig.tight_layout(pad=0.5)
 
-    output_base = f"/mnt/c/Users/jamalids/Downloads/figs/{save_prefix}"
+    output_base = r"C:\Users\jamalids\Downloads\figs\resultsfigs\{save_prefix}"
     fig.savefig(f"{output_base}.pdf", bbox_inches="tight", dpi=300)
     fig.savefig(f"{output_base}.png", bbox_inches="tight", dpi=300)
     plt.close(fig)
@@ -130,7 +130,7 @@ def process_and_plot(directory_path, save_prefix, col_name, bar_color="#4E79A7")
 # === Run for XOR ===
 # XOR
 process_and_plot(
-    directory_path="/mnt/c/Users/jamalids/Downloads/figs/results/xor1",
+    directory_path=r"C:\Users\jamalids\Downloads\figs\results\xor1",
     save_prefix="xor",
     col_name="xor",
     bar_color="#7f7f7f"
@@ -146,7 +146,7 @@ process_and_plot(
 
 # Huffman
 process_and_plot(
-    directory_path="/mnt/c/Users/jamalids/Downloads/figs/results/huffman",
+    directory_path=r'C:\Users\jamalids\Downloads\figs\results\huffman',
     save_prefix="huffman",
     col_name="huffman",
     bar_color="#8c564b"

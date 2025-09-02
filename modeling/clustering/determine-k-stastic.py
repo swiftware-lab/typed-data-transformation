@@ -254,5 +254,5 @@ def run_analysis(folder_path):
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path = r"C:\Users\jamalids\Downloads\dataset\HPC"
+    folder_path = r"C:\Users\jamalids\Downloads\dataset\HPC64"
     run_analysis(folder_path)

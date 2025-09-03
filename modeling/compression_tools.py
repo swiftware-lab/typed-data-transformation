@@ -119,15 +119,8 @@ def blosc_comp_bit(data, clevel=3, shuffle=blosc.SHUFFLE, codec='zstd'):
 #
 #     print(f"Zstd - Compressed size: {total_compressed_bytes} bytes, Bits per value (bpv): {round(bpv, 2)}")
 #     return total_compressed_bytes
-def zstd_comp(byte_array: bytes, dtype_size: int = 8, level=3):
-    import zstandard as zstd
-    compressor = zstd.ZstdCompressor(level=level)
-    compressed = compressor.compress(byte_array)
-    # total_values = len(byte_array) // dtype_size
-    # total_bits = len(compressed) * 8
-    # bpv = total_bits / total_values if total_values else float('inf')
-    # print(f"Zstd-whole: {len(compressed)} bytes, BPV: {bpv:.2f}")
-    return len(compressed)
+def zstd_comp(data_set):
+    return zstd.compress(data_set, 3)
 
 # def zstd_comp(byte_array: bytes, dtype_size: int = 8, level=3, rowgroup_size=131072):
 #     import zstandard as zstd

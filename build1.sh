@@ -27,11 +27,13 @@ module load cmake/3.27.7
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l6-l9"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l2-l4"
 #DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
-DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64"
-RESULTS_DIR="/home/jamalids/Documents/results2"
+#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64"
+DATASET_DIR="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/tsv"
+#DATASET_DIR="/home/jamalids/Downloads/hur/1"
+RESULTS_DIR="/home/jamalids/Documents/alp-daraset-zstd"
 EXECUTABLE="./build/external_tools/parallel-test"
 # CONFIG_FILE — CSV table that defines the clustering.
-CONFIG_FILE="/home/jamalids/Downloads/all.csv"
+CONFIG_FILE="/home/jamalids/Downloads/alp-all.csv"
 
 mkdir -p "$RESULTS_DIR"
 

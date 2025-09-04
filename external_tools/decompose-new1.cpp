@@ -136,7 +136,7 @@ std::pair<std::vector<float>, size_t> loadTSVDataset(const std::string& filePath
     while (std::getline(file, line)) {
       std::stringstream ss(line);
       std::string value;
-      std::getline(ss, value, '\t'); // skip first column
+      //std::getline(ss, value, '\t'); // skip first column
       while (std::getline(ss, value, '\t')) {
         floatArray.push_back(std::stof(value));
       }
@@ -149,15 +149,44 @@ std::pair<std::vector<float>, size_t> loadTSVDataset(const std::string& filePath
   return {floatArray, rowCount};
 }
 
+// std::pair<std::vector<double>, size_t> loadTSVDatasetdouble(const std::string& filePath) {
+//   std::vector<double> doubleArray;
+//   std::ifstream file(filePath);
+//   std::string line;
+//   size_t rowCount = 0;
+//   if (file.is_open()) {
+//     while (std::getline(file, line)) {
+//       std::stringstream ss(line);
+//       std::string value;
+//       std::getline(ss, value, '\t'); // skip first column
+//       while (std::getline(ss, value, '\t')) {
+//         doubleArray.push_back(std::stod(value));
+//       }
+//       rowCount++;
+//     }
+//     file.close();
+//   } else {
+//     std::cerr << "Unable to open file: " << filePath << std::endl;
+//   }
+//   return {doubleArray, rowCount};
+// }
 std::pair<std::vector<double>, size_t> loadTSVDatasetdouble(const std::string& filePath) {
   std::vector<double> doubleArray;
   std::ifstream file(filePath);
   std::string line;
   size_t rowCount = 0;
+
   if (file.is_open()) {
+    bool firstRow = true;
     while (std::getline(file, line)) {
+      if (firstRow) {   // skip header row
+        firstRow = false;
+        continue;
+      }
+
       std::stringstream ss(line);
       std::string value;
+
       std::getline(ss, value, '\t'); // skip first column
       while (std::getline(ss, value, '\t')) {
         doubleArray.push_back(std::stod(value));
@@ -168,6 +197,7 @@ std::pair<std::vector<double>, size_t> loadTSVDatasetdouble(const std::string& f
   } else {
     std::cerr << "Unable to open file: " << filePath << std::endl;
   }
+
   return {doubleArray, rowCount};
 }
 
@@ -430,11 +460,22 @@ int main(int argc, char* argv[]) {
   // Define block sizes (in bytes)
   std::vector<size_t> blockSizes = {
 
+
+
+      //  400 *1024,
+      //  640* 1024,
+       768*1024,
+       1024*1024,
+      10*1024*1024,
+
       24 *1024 *1024,
       27*1024*1024,
       30 *1024 *1024,
 
   };
+
+
+
 
   // Open the CSV output file.
 
@@ -1724,12 +1765,26 @@ int main(int argc, char* argv[]) {
       }
 #ifdef TDT_HAVE_BLOSC2
 else if (method == "blosc") {
-  int bloscLevel   = 5;
-  const char* bloscCodec = "zstd";    // "zstd","lz4","blosclz","zlib"
-  int blosc_typesize = (precisionBits == 64 ? 8 :
-                        precisionBits == 32 ? 4 : 2);
+  //int bloscLevel   = 5;
+  //const char* bloscCodec = "zstd";    // "zstd","lz4","blosclz","zlib"
+  //int blosc_typesize = (precisionBits == 64 ? 8 :
+                       // precisionBits == 32 ? 4 : 2);
   //int bloscShuffle = BLOSC_SHUFFLE;
-  int bloscShuffle = BLOSC_NOSHUFFLE;
+ // int bloscShuffle = BLOSC_NOSHUFFLE;
+
+ int bloscLevel    = 1;          // 0..9; 1 is usually the fastest useful level
+const char* bloscCodec = "blosclz"; // fastest codec for both comp & decomp
+int blosc_typesize = (precisionBits == 64 ? 8 :
+                      precisionBits == 32 ? 4 : 2);
+
+// For numeric arrays (typesize > 1): SHUFFLE is usually faster overall.
+// For byte data (typesize == 1) or already “random” data: NOSHUFFLE is fine.
+//int bloscShuffle  = (blosc_typesize > 1) ? BLOSC_SHUFFLE : BLOSC_NOSHUFFLE;
+int bloscShuffle = BLOSC_NOSHUFFLE;
+
+// Threading: if YOU already parallelize outside (OpenMP etc.), keep Blosc at 1.
+int bloscLibThreads = 1;  // we call blosc2_set_nthreads(1) inside the wrapper
+
   // ===============================
   // A) Full compression — chunked/parallel
   // ===============================

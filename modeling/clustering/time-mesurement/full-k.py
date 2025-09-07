@@ -155,7 +155,7 @@ def run_analysis(folder_path):
         "All_Features": extract_all_features
     }
 
-    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
+    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.csv')]
     if not tsv_files:
         print("No .tsv files found in", folder_path)
         return
@@ -166,13 +166,13 @@ def run_analysis(folder_path):
         print(f"Processing: {dataset_name}")
 
         try:
-            df = pd.read_csv(fpath, sep='\t', skiprows=1, header=None)
+            df = pd.read_csv(fpath, sep='\t', header=None)
         except Exception as e:
             print("Failed to load", fname, e)
             continue
 
         # Adjust slicing as needed; here we use all rows from column 1.
-        numeric_vals = df.values[:, 1].astype(np.float64)
+        numeric_vals = df.values[:, :].astype(np.float64)
         flattened = numeric_vals.flatten().tobytes()
         arr = np.frombuffer(flattened, dtype=np.uint8)
 
@@ -245,5 +245,5 @@ def run_analysis(folder_path):
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path =  "/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/tsv"
+    folder_path =  "/home/jamalids/elf/elf/src/test/resources/ElfTestData/elf"
     run_analysis(folder_path)

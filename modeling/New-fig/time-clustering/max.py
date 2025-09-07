@@ -199,7 +199,7 @@ def run_analysis(folder_path):
     timing_rows = []
     by_frac_rows = []
 
-    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
+    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.csv')]
     if not tsv_files:
         print("No .tsv files found in", folder_path); return
 
@@ -214,8 +214,12 @@ def run_analysis(folder_path):
 
         try:
             # Read 2nd column, skip first row (no header)
+            # df = pd.read_csv(
+            #     fpath, sep="\t", skiprows=1, header=None, usecols=[1],
+            #     dtype=FLOAT_DTYPE, memory_map=True, engine="c"
+            # )
             df = pd.read_csv(
-                fpath, sep="\t", skiprows=1, header=None, usecols=[1],
+                fpath, sep="\t",  header=None, usecols=[0],
                 dtype=FLOAT_DTYPE, memory_map=True, engine="c"
             )
         except Exception as e:
@@ -468,5 +472,6 @@ def run_analysis(folder_path):
     print(f"[DONE] Per-fraction per-k scores → {out_frac}")
 
 if __name__ == "__main__":
-    folder_path = "/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/tsv"
+    #folder_path = "/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/tsv"
+    folder_path = "/home/jamalids/Documents/Sep 6/elf/dataset"
     run_analysis(folder_path)

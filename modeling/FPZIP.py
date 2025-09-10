@@ -7,7 +7,7 @@ import fpzip  # pip install fpzip
 # -----------------------------------------------------------------------------
 # FPZIP Compression Helper (in-memory via Python binding)
 # -----------------------------------------------------------------------------
-def fpzip_comp(raw_path: str, bits=64,precision: int = 0, order: str = 'C') -> float:
+def fpzip_comp(raw_path: str, bits=32,precision: int = 0, order: str = 'C') -> float:
     """
     Compress `raw_path` (a binary float32 file) losslessly with fpzip Python binding
     and return original_size / compressed_size.

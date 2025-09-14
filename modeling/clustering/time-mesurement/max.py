@@ -26,14 +26,14 @@ SELECT_POLICY = "max_ch_if_64_min_db_if_32"
 
 # ================== GLOBAL TUNABLES ==================
 USE_AUTOTUNE     = True                    # autotune THREADS only (window stays 65536)
-MAX_TUNE_THREADS = os.cpu_count() or 4
+MAX_TUNE_THREADS = os.cpu_count() or 8
 TUNE_REPEATS     = 3
 
-PROGRESSIVE_FRACS = [0.01]
+PROGRESSIVE_FRACS = [0.1]
 FINAL_FRAC        = 1.0
 BUDGET_MS         = 10_000
 
-WINDOW_SIZE       = 65536                  # fixed window size
+WINDOW_SIZE       = 65536 *2                  # fixed window size
 N_FEATURE_THREADS = 16                     # upper bound; autotune may lower
 
 # -------------------- Timing helpers --------------------
@@ -465,5 +465,5 @@ def run_analysis(folder_path):
     print(f"[DONE] Per-fraction per-k scores → {out_frac}")
 
 if __name__ == "__main__":
-    folder_path = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64"
+    folder_path = r"C:\Users\jamalids\Downloads\dataset\64-all"
     run_analysis(folder_path)

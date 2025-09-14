@@ -23,13 +23,13 @@ mpl.rcParams.update({
 # 1.  READ + MERGE  (unchanged)
 # ---------------------------------------------------------------
 files = {
-    'lz4':    '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/lz4.csv',
-    'snappy': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/snappy.csv',
-    'zlib':   '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/zlib.csv',
-    'zstd':   '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/zstd.csv',
-    'bzip':   '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/bzip.csv',
+    'lz4':    '/home/jamalids/Documents/Sep 6/all/lz4.csv',
+    'snappy': '/home/jamalids/Documents/Sep 6/all/snappy.csv',
+    'zlib':   '/home/jamalids/Documents/Sep 6/all/zlib.csv',
+    'zstd':   '/home/jamalids/Documents/Sep 6/all/zstd.csv',
+    'bzip':   '/home/jamalids/Documents/Sep 6/all/bzip.csv',
     #'FastLZ': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/fastlz.csv',
-    'nvCOMP': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/nvcomp.csv'
+    #'nvCOMP': '/mnt/c/Users/jamalids/Downloads/figs/results/fig7/nvcomp.csv'
 }
 
 dfs = []
@@ -49,9 +49,9 @@ combined_df['RunType'] = combined_df['RunType'].replace({
     "Chunked_parallel":          "standard"
 })
 
-entropy_df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/figs/DatasetIdMapping.csv")
+entropy_df = pd.read_csv("/home/jamalids/Documents/Sep 6/DatasetIdMapping.csv")
 df = pd.merge(combined_df, entropy_df, on='DatasetName', how='inner')
-combined_df.to_csv('/mnt/c/Users/jamalids/Downloads/combined_df.csv')
+combined_df.to_csv('/home/jamalids/Documents/Sep 6/all/combined_df.csv')
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -88,7 +88,7 @@ tool_colors = {
 }
 
 # ── Read and preprocess ────────────────────────────────────────────
-df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+df = pd.read_csv("/home/jamalids/Documents/Sep 6/all/combined_df.csv")
 
 df['RunType'] = df['RunType'].replace({
     "Chunked_Decompose_Parallel": "TDT",
@@ -127,8 +127,8 @@ ax.spines['right'].set_visible(False)
 #ax.grid(axis='y')
 fig.tight_layout(pad=0.5)
 
-fig.savefig("/mnt/c/Users/jamalids/Downloads/CRI_boxplot.pdf", format='pdf', bbox_inches='tight')
-fig.savefig("/mnt/c/Users/jamalids/Downloads/CRI_boxplot.png", dpi=300, bbox_inches='tight')
+fig.savefig("/home/jamalids/Documents/Sep 6/all/CRI_boxplot.pdf", format='pdf', bbox_inches='tight')
+fig.savefig("/home/jamalids/Documents/Sep 6/all/CRI_boxplot.png", dpi=300, bbox_inches='tight')
 plt.close(fig)
 
 print("✅ CRI boxplot (TDT vs Standard) saved.")
@@ -139,7 +139,7 @@ print("✅ CRI boxplot (TDT vs Standard) saved.")
 # ───────────────────────────────────────────────────────────────────
 
 # ── Read data ──
-df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+df = pd.read_csv("/home/jamalids/Documents/Sep 6/all/combined_df.csv")
 df['RunType'] = df['RunType'].replace({
     "Chunked_Decompose_Parallel": "TDT",
     "Chunk-decompose_Parallel":  "TDT",
@@ -170,7 +170,7 @@ mpl.rcParams.update({
 })
 
 # === Load and clean data ===
-df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+df = pd.read_csv("/home/jamalids/Documents/Sep 6/all/combined_df.csv")
 df['RunType'] = df['RunType'].replace({
     "Chunked_Decompose_Parallel": "TDT",
     "Chunk-decompose_Parallel":  "TDT",
@@ -224,7 +224,7 @@ for tool, col in tool_colors.items():
     final_palette[f'{tool} (TDT)'] = col
 
 # Load the combined_df CSV again after reset
-df = pd.read_csv("/mnt/c/Users/jamalids/Downloads/combined_df.csv")
+df = pd.read_csv("/home/jamalids/Documents/Sep 6/all/combined_df.csv")
 df = df[df['RunType'].isin(['TDT', 'standard'])]
 
 # Group by (tool, RunType)
@@ -285,8 +285,8 @@ ax.set_ylim(0, 4)  # crop y-axis range for better visibility
 fig.tight_layout(pad=0.5)
 
 # Save
-fig.savefig("/mnt/c/Users/jamalids/Downloads/CRI_boxplot_TDT_standard.pdf", format='pdf', bbox_inches='tight')
-fig.savefig("/mnt/c/Users/jamalids/Downloads/CRI_boxplot_TDT_standard.png", dpi=300, bbox_inches='tight')
+fig.savefig("/home/jamalids/Documents/Sep 6/all/CRI_boxplot_TDT_standard.pdf", format='pdf', bbox_inches='tight')
+fig.savefig("/home/jamalids/Documents/Sep 6/all/CRI_boxplot_TDT_standard.png", dpi=300, bbox_inches='tight')
 plt.close(fig)
 
 print("✅ Paired standard & TDT boxplot saved with adjusted spacing and y-axis range.")

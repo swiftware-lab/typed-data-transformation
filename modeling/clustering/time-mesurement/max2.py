@@ -15,7 +15,7 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 # ================== USER CONFIG: 32-bit or 64-bit floats ==================
-FLOAT_BITS = 64  # <<< set to 32 for float32, or 64 for float64
+FLOAT_BITS = 32 # <<< set to 32 for float32, or 64 for float64
 FLOAT_DTYPE = np.float64 if FLOAT_BITS == 64 else np.float32
 BYTES_PER_SAMPLE = np.dtype(FLOAT_DTYPE).itemsize  # 8 for f64, 4 for f32
 
@@ -465,5 +465,9 @@ def run_analysis(folder_path):
     print(f"[DONE] Per-fraction per-k scores → {out_frac}")
 
 if __name__ == "__main__":
+
     folder_path = r"C:\Users\jamalids\Downloads\dataset\64-all"
+
+    folder_path = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
+
     run_analysis(folder_path)

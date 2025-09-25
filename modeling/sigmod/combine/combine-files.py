@@ -11,9 +11,9 @@ import re
 #directories = ['/home/jamalids/Documents/results2/1']
 # directories = ['/home/jamalids/Documents/Sep 6/zstd/all-daraset-zstd']
 # directories = ['/home/jamalids/Documents/Sep 6/lz4/all-daraset-lz4']
-#directories = ['/home/jamalids/Documents/Sep 6/snappy/all-daraset-snappy']
+directories = ['/home/jamalids/Documents/Sep 6/snappy/all-daraset-snappy']
 #directories = ['/home/jamalids/Documents/Sep 6/bzip/all-daraset-bzip']
-directories = ['/home/jamalids/Documents/Sep 6/zlib/all-daraset-zlib']
+#directories = ['/home/jamalids/Documents/Sep 6/zlib/all-daraset-zlib']
 dataframes = []
 
 for directory_path in directories:
@@ -44,7 +44,7 @@ if 'Index' in combined_df.columns:
 
 print("Columns in combined_df:", combined_df.columns.tolist())
 
-all_data_output_path = '/home/jamalids/Documents/Sep 6/zlib/combined_all_data.csv'
+all_data_output_path = '/home/jamalids/Documents/Sep 6/snappy/combined_all_data.csv'
 combined_df.to_csv(all_data_output_path, index=False)
 print(f'Combined CSV with all data saved to {all_data_output_path}')
 
@@ -64,7 +64,7 @@ if missing_cols:
 group_columns = ['DatasetName', 'Threads', 'RunType', 'BlockSize', 'ConfigString']
 median_df = combined_df.groupby(group_columns, as_index=False).median(numeric_only=True)
 
-median_output_path = '/home/jamalids/Documents/Sep 6/zlib/combined_median_rows.csv'
+median_output_path = '/home/jamalids/Documents/Sep 6/snappy/combined_median_rows.csv'
 median_df.to_csv(median_output_path, index=False)
 print(f'Combined CSV with median-based values saved to {median_output_path}')
 ##################
@@ -73,8 +73,8 @@ selected_pairs = []
 
 for (dataset, threads, blockSize), group in median_df.groupby(['DatasetName', 'Threads', 'BlockSize']):
     # --- 1) Try to pick Chunked_Decompose_Parallel (if present) ---
-    decompose_rows = group[group['RunType'] == 'Chunked_TDT_Parallel']
-   # decompose_rows = group[group['RunType'] == 'Chunked_Decompose_Parallel']
+    #decompose_rows = group[group['RunType'] == 'Chunked_TDT_Parallel']
+    decompose_rows = group[group['RunType'] == 'Chunk-TDT_Parallel']
     if not decompose_rows.empty:
         sorted_decompose = decompose_rows.sort_values(
             by=['CompressionRatio', 'CompressionThroughput'],
@@ -97,10 +97,10 @@ for (dataset, threads, blockSize), group in median_df.groupby(['DatasetName', 'T
 selected_df = pd.DataFrame(selected_pairs)
 #To round the CompressionRatio column to three decimal places
 selected_df['CompressionRatio'] = selected_df['CompressionRatio'].round(3)
-selected_df.to_csv('/home/jamalids/Documents/Sep 6/zlib/selected_pairs.csv', index=False)
+selected_df.to_csv('/home/jamalids/Documents/Sep 6/snappy/selected_pairs.csv', index=False)
 print("Done. CSV with selected pairs saved.")
 final_A = []
-chunked_df = selected_df[selected_df['RunType'] == 'Chunked_TDT_Parallel']
+chunked_df = selected_df[selected_df['RunType'] == 'Chunk-TDT_Parallel']
 #chunked_df = selected_df[selected_df['RunType'] == 'Chunked_Decompose_Parallel']
 
 
@@ -119,6 +119,6 @@ if not chunked_df.empty:
         if not full_row.empty:
             final_A.append(full_row.iloc[0])
 final_df_A = pd.DataFrame(final_A)
-final_output_path_A = '/home/jamalids/Documents/Sep 6/zlib/max_compression_throughput_pairs.csv'
+final_output_path_A = '/home/jamalids/Documents/Sep 6/snappy/max_compression_throughput_pairs.csv'
 final_df_A.to_csv(final_output_path_A, index=False)
 print(f'CSV with pairs having maximum CompressionThroughput saved to {final_output_path_A}')

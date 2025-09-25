@@ -15,9 +15,9 @@ def load_tool(path, tool, dataset_col, ratio_col):
     df["compression_tool"] = tool
     # normalise RunType names
     df["RunType"] = df["RunType"].replace({
-        "Chunked_Decompose_Parallel": "TDT",
-        "Chunk-decompose_Parallel":   "TDT",
-        "Decompose_Chunk_Parallel":   "TDT",
+        "Chunked_TDT_Parallel": "TDT",
+        "Chunk-TDT_Parallel":   "TDT",
+        "TDT_Chunk_Parallel":   "TDT",
         "Component":                  "TDT",
         "Whole":                      "standard",
         "Full":                       "standard",
@@ -28,18 +28,18 @@ def load_tool(path, tool, dataset_col, ratio_col):
     return df[["DatasetName", "compression_tool", "RunType", "CompressionRatio"]]
 
 # ── 1) Load each tool’s CSV ─────────────────────────────────────────────────
-zstd   = load_tool("/home/jamalids/Documents/fpzip-zstd/zstd.csv",    "zstd",   "DatasetName", "CompressionRatio")
-lz4    = load_tool("/home/jamalids/Documents/fpzip-zstd/lz4.csv",     "lz4",    "DatasetName", "CompressionRatio")
-snappy = load_tool("/home/jamalids/Documents/fpzip-zstd/snappy.csv",  "snappy", "DatasetName", "CompressionRatio")
-bzip   = load_tool("/home/jamalids/Documents/fpzip-zstd/bzip.csv",    "bzip",   "DatasetName", "CompressionRatio")
-nvcomp = load_tool("/home/jamalids/Documents/fpzip-zstd/nvcomp.csv",  "nvCOMP", "DatasetName", "CompressionRatio")
-zlib   = load_tool("/home/jamalids/Documents/fpzip-zstd/zlib.csv",    "zlib",   "DatasetName", "CompressionRatio")
+zstd   = load_tool("/home/jamalids/Documents/Sep 6/all/zstd.csv",    "zstd",   "DatasetName", "CompressionRatio")
+lz4    = load_tool("/home/jamalids/Documents/Sep 6/all/lz4.csv",     "lz4",    "DatasetName", "CompressionRatio")
+snappy = load_tool("/home/jamalids/Documents/Sep 6/all/snappy.csv",  "snappy", "DatasetName", "CompressionRatio")
+bzip   = load_tool("/home/jamalids/Documents/Sep 6/all/bzip.csv",    "bzip",   "DatasetName", "CompressionRatio")
+#nvcomp = load_tool("/home/jamalids/Documents/Sep 6/all/nvcomp.csv",  "nvCOMP", "DatasetName", "CompressionRatio")
+zlib   = load_tool("/home/jamalids/Documents/Sep 6/all/zlib.csv",    "zlib",   "DatasetName", "CompressionRatio")
 
 # fpzip only has "standard"
-fpzip = pd.read_csv("/home/jamalids/Documents/fpzip-zstd/fpzip_ratios.csv")
-fpzip = fpzip.rename(columns={"Dataset": "DatasetName",
-                              "FPZIP_Ratio": "CompressionRatio"})
-fpzip["compression_tool"] = "fpzip"
+fpzip = pd.read_csv("/home/jamalids/Documents/Sep 6/combine_fp.csv")
+fpzip = fpzip.rename(columns={"dataset": "DatasetName",
+                              "Elf": "CompressionRatio"})
+fpzip["compression_tool"] = "Elf"
 fpzip["RunType"]          = "standard"
 fpzip = fpzip[["DatasetName", "compression_tool", "RunType", "CompressionRatio"]]
 
@@ -52,7 +52,7 @@ all_dfs  = [               # filter every other tool to that same set
     lz4    [lz4    ["DatasetName"].isin(baseline)],
     snappy [snappy ["DatasetName"].isin(baseline)],
     bzip   [bzip   ["DatasetName"].isin(baseline)],
-    nvcomp [nvcomp ["DatasetName"].isin(baseline)],
+   # nvcomp [nvcomp ["DatasetName"].isin(baseline)],
     zlib   [zlib   ["DatasetName"].isin(baseline)],
 ]
 
@@ -69,7 +69,7 @@ wide = (df_long
         .pivot_table(index="DatasetName",
                      columns="col_key",
                      values="CompressionRatio")
-        .dropna(subset=["fpzip"])                 # need fpzip baseline
+        .dropna(subset=["Elf"])                 # need fpzip baseline
 )
 
 # one CRI column per TDT variant
@@ -77,7 +77,7 @@ cri_cols = {}
 for col in wide.columns:
     if col.startswith("TDT+"):
         tool = col.replace("TDT+", "")
-        cri_cols[f"TDT+{tool} / fpzip"] = wide[col] / wide["fpzip"]
+        cri_cols[f"TDT+{tool} / Elf"] = wide[col] / wide["Elf"]
 
 cri = pd.DataFrame(cri_cols, index=wide.index)    # rows = datasets
 
@@ -108,7 +108,10 @@ mpl.rcParams.update({
     "ps.fonttype": 42,
 })
 
-PINK = "#e78ac3"
+PINK = "#004D4D"#elf
+#PINK = "#d62728"#"Gorilla"
+#PINK= "#CC7722" #chimp128
+#PINK="#FFE5B4"#9966CC #chimp
 colors = [PINK] * len(means)
 
 fig, ax = plt.subplots(figsize=(6.8, 3.8))   # a bit smaller for 1-column width
@@ -140,6 +143,6 @@ for bar, m in zip(bars, means):
 
 fig.tight_layout(pad=0.6)
 
-out_path_pdf = "/home/jamalids/Documents/CRI-TDT_vs_fpzip.pdf"
+out_path_pdf = "/home/jamalids/Documents/CRI-TDT_vs_elf.pdf"
 fig.savefig(out_path_pdf, dpi=300)
 print(f"VLDB-formatted figure saved → {out_path_pdf}")

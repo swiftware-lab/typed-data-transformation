@@ -27,13 +27,14 @@ module load cmake/3.27.7
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l6-l9"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l2-l4"
 #DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
-#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64"
-DATASET_DIR="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/tsv"
+DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final"
+#DATASET_DIR="/home/jamalids/Downloads/poi/tsv"
+#DATASET_DIR="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/dataset/tsv"
 #DATASET_DIR="/home/jamalids/Downloads/hur/1"
-RESULTS_DIR="/home/jamalids/Documents/alp-daraset-zstd"
+RESULTS_DIR="/home/jamalids/Documents/all-dataset-zstd"
 EXECUTABLE="./build/external_tools/parallel-test"
 # CONFIG_FILE — CSV table that defines the clustering.
-CONFIG_FILE="/home/jamalids/Downloads/alp-all.csv"
+CONFIG_FILE="/home/jamalids/Downloads/all.csv"
 
 mkdir -p "$RESULTS_DIR"
 
@@ -43,6 +44,12 @@ cd build
 /home/jamalids/programs/cmake-3.31.0-rc3-linux-x86_64/bin/cmake -DCMAKE_BUILD_TYPE=Release   -DCMAKE_CXX_FLAGS="-mavx2 -mfma -O3" -DCMAKE_C_FLAGS="-mavx2 -mfma -O3"  ..
 make -j24  # Compile using 24 cores
 cd ..
+#mkdir -p build
+#cd build
+## Use a newer standalone CMake binary (adjust path if different)
+#~/programs/cmake-3.31.0-rc3-linux-x86_64/bin/cmake -DCMAKE_BUILD_TYPE=Release ..
+#make -j24                                    # Compile with 24 threads
+#cd ..
 
 # Check if executable was built
 if [ ! -f "$EXECUTABLE" ]; then

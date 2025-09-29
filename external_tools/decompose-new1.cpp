@@ -136,7 +136,7 @@ std::pair<std::vector<float>, size_t> loadTSVDataset(const std::string& filePath
     while (std::getline(file, line)) {
       std::stringstream ss(line);
       std::string value;
-      //std::getline(ss, value, '\t'); // skip first column
+      std::getline(ss, value, '\t'); // skip first column
       while (std::getline(ss, value, '\t')) {
         floatArray.push_back(std::stof(value));
       }
@@ -149,27 +149,29 @@ std::pair<std::vector<float>, size_t> loadTSVDataset(const std::string& filePath
   return {floatArray, rowCount};
 }
 
-// std::pair<std::vector<double>, size_t> loadTSVDatasetdouble(const std::string& filePath) {
-//   std::vector<double> doubleArray;
-//   std::ifstream file(filePath);
-//   std::string line;
-//   size_t rowCount = 0;
-//   if (file.is_open()) {
-//     while (std::getline(file, line)) {
-//       std::stringstream ss(line);
-//       std::string value;
-//       std::getline(ss, value, '\t'); // skip first column
-//       while (std::getline(ss, value, '\t')) {
-//         doubleArray.push_back(std::stod(value));
-//       }
-//       rowCount++;
-//     }
-//     file.close();
-//   } else {
-//     std::cerr << "Unable to open file: " << filePath << std::endl;
-//   }
-//   return {doubleArray, rowCount};
-// }
+std::pair<std::vector<double>, size_t> loadTSVDatasetdouble1(const std::string& filePath) {
+  std::vector<double> doubleArray;
+  std::ifstream file(filePath);
+  std::string line;
+  size_t rowCount = 0;
+  if (file.is_open()) {
+    while (std::getline(file, line)) {
+      std::stringstream ss(line);
+      std::string value;
+      std::getline(ss, value, '\t'); // skip first column
+      while (std::getline(ss, value, '\t')) {
+        doubleArray.push_back(std::stod(value));
+      }
+      rowCount++;
+    }
+    file.close();
+  } else {
+    std::cerr << "Unable to open file: " << filePath << std::endl;
+  }
+  return {doubleArray, rowCount};
+}
+
+
 std::pair<std::vector<double>, size_t> loadTSVDatasetdouble(const std::string& filePath) {
   std::vector<double> doubleArray;
   std::ifstream file(filePath);
@@ -187,7 +189,7 @@ std::pair<std::vector<double>, size_t> loadTSVDatasetdouble(const std::string& f
       std::stringstream ss(line);
       std::string value;
 
-      std::getline(ss, value, '\t'); // skip first column
+// std::getline(ss, value, '\t'); // skip first column
       while (std::getline(ss, value, '\t')) {
         doubleArray.push_back(std::stod(value));
       }

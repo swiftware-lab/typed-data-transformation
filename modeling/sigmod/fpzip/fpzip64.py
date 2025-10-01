@@ -95,6 +95,6 @@ def run_analysis_fpzip(folder_path: str,
 
 if __name__ == "__main__":
     # Hardcoded paths; no argparse
-    folder = '/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64'
+    folder = '/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final'
     output = "/home/jamalids/Documents/fpzip_alp64.csv"
     run_analysis_fpzip(folder, output)

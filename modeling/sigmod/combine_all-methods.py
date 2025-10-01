@@ -488,3 +488,13 @@ def main():
 
 if __name__ == "__main__":
     main()
+# --zstd
+# "/home/jamalids/Documents/Sep 6/zstd/zstd.csv"
+# --alp
+# "/home/jamalids/Documents/Sep 6/alp/alp_all.csv"
+# --elf
+# "/home/jamalids/Documents/Sep 6/elf/elf_all.csv"
+# --fpzip
+# "/home/jamalids/Documents/Sep 6/fpzip-all/fpzip_all.csv"
+# --out
+# "/home/jamalids/Documents/Sep 6/combine-all.csv"

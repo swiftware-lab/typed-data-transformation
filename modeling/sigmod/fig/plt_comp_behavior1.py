@@ -10,6 +10,8 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import os
 import sys
+import matplotlib.ticker as mticker
+
 
 def main():
     ap = argparse.ArgumentParser(description="Entropy-moving-average plot with meta read from file (no hard-coded D1..D41).")
@@ -246,6 +248,15 @@ def main():
     plt.xlabel("Entropy")
     plt.ylabel(f"Compression ratio ({window}-pt MA)")
     plt.legend(loc="upper right")
+    ax = plt.gca()
+
+    # Turn off scientific notation and offset on the y-axis
+    ax.ticklabel_format(axis="y", style="plain", useOffset=False)
+    ax.yaxis.set_major_formatter(mticker.ScalarFormatter(useMathText=False))
+    ax.yaxis.get_major_formatter().set_scientific(False)
+    ax.yaxis.get_major_formatter().set_useOffset(False)
+    ax.get_yaxis().get_offset_text().set_visible(False)
+
     plt.tight_layout()
 
     out_pdf = out_dir / "entropy_mavg_selected_tools.pdf"

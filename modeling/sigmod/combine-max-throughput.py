@@ -12,7 +12,8 @@ import re
 # ------------------------------------
 # 1) Load & concatenate all CSV files
 # ------------------------------------
-directories = ['/home/jamalids/Documents/Sep 6/zstd/all-dataset-zstd/all-dataset-zstd']
+#directories = ['/home/jamalids/Documents/Sep 6/zstd/all-dataset-zstd/all-dataset-zstd']
+directories = ['/home/jamalids/Documents/Sep 6/snappy/new/all-dataset-snappy']
 dataframes = []
 
 for directory_path in directories:
@@ -45,7 +46,7 @@ if 'Index' in combined_df.columns:
 
 print("Columns in combined_df:", combined_df.columns.tolist())
 
-all_data_output_path = '/home/jamalids/Documents/Sep 6/zstd/combined_all_data.csv'
+all_data_output_path = '/home/jamalids/Documents/Sep 6/snappy/combined_all_data.csv'
 combined_df.to_csv(all_data_output_path, index=False)
 print(f'Combined CSV with all data saved to {all_data_output_path}')
 
@@ -65,7 +66,7 @@ if missing_cols:
 group_columns = ['DatasetName', 'Threads', 'RunType', 'BlockSize', 'ConfigString']
 median_df = combined_df.groupby(group_columns, as_index=False).median(numeric_only=True)
 
-median_output_path = '/home/jamalids/Documents/Sep 6/zstd/combined_median_rows.csv'
+median_output_path = '/home/jamalids/Documents/Sep 6/snappy/combined_median_rows.csv'
 median_df.to_csv(median_output_path, index=False)
 print(f'Combined CSV with median-based values saved to {median_output_path}')
 
@@ -78,7 +79,7 @@ selected_pairs = []
 
 for (dataset, threads, blockSize), group in median_df.groupby(['DatasetName', 'Threads', 'BlockSize']):
     # Prefer chunked types (either naming)
-    decompose_rows = group[group['RunType'].isin(['Chunked_TDT_Parallel', 'Chunked_Decompose_Parallel'])]
+    decompose_rows = group[group['RunType'].isin(['Chunk-TDT_Parallel', 'Chunk_Decompose_Parallel'])]
     if not decompose_rows.empty:
         sorted_decompose = decompose_rows.sort_values(
             by=['CompressionRatio', 'CompressionThroughput'],
@@ -114,14 +115,14 @@ selected_df = pd.DataFrame(selected_pairs)
 if 'RunType' in selected_df.columns:
     selected_df['RunType'] = selected_df['RunType'].replace({
         'Full': 'Standard(Non-blocking)',
-        'Chunked_Decompose_Parallel': 'Chunked_TDT_Parallel'
+        'Chunked_Decompose_Parallel': 'Chunk-TDT_Parallel'
     })
 
 # Keep raw (unrounded) CR for tie-break logic; round only for display later
 selected_df['CR_raw'] = pd.to_numeric(selected_df['CompressionRatio'], errors='coerce')
 # Do NOT overwrite CompressionRatio yet; we'll round right before writing outputs
 
-selected_pairs_out = '/home/jamalids/Documents/Sep 6/zstd/selected_pairs.csv'
+selected_pairs_out = '/home/jamalids/Documents/Sep 6/snappy/selected_pairs.csv'
 # For readability in this file, we can include a rounded copy without losing CR_raw
 _to_write = selected_df.copy()
 _to_write['CompressionRatio'] = _to_write['CR_raw'].round(3)
@@ -151,7 +152,7 @@ def choose_tp_column(df):
 final_rows = []
 
 # keep only chunked rows after relabeling
-chunked_df = selected_df[selected_df['RunType'] == 'Chunked_TDT_Parallel'].copy()
+chunked_df = selected_df[selected_df['RunType'] == 'Chunk-TDT_Parallel'].copy()
 
 # group keys: DatasetName + Threads (+ compression_tool if available)
 group_keys = ['DatasetName', 'Threads']
@@ -220,13 +221,13 @@ final_df_A = pd.DataFrame(final_rows)
 if 'RunType' in final_df_A.columns:
     final_df_A['RunType'] = final_df_A['RunType'].replace({
         'Full': 'Standard(Non-blocking)',
-        'Chunked_Decompose_Parallel': 'Chunked_TDT_Parallel'
+        'Chunk_Decompose_Parallel': 'Chunk-TDT_Parallel'
     })
 
 # Round *after* selection for the output file
 if 'CompressionRatio' in final_df_A.columns and 'CR_raw' in final_df_A.columns:
     final_df_A['CompressionRatio'] = pd.to_numeric(final_df_A['CR_raw'], errors='coerce').round(3)
 
-final_output_path_A = '/home/jamalids/Documents/Sep 6/zstd/max_compression_new.csv'
+final_output_path_A = '/home/jamalids/Documents/Sep 6/snappy/max_compression_new.csv'
 final_df_A.to_csv(final_output_path_A, index=False)
 print(f'CSV with CR-vs-TP selected pairs saved to {final_output_path_A}')

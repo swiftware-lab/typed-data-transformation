@@ -182,8 +182,8 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
 # use argparser to get the dataset path
 def main():
     # Folder containing the datasets
-    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/test"
-    m = 4  # For float32
+    dataset_folder = "/home/jamalids/Downloads/tsv/corrected"
+    m = 8  # For float32
     # chunk_size = 65536
     chunk_size = -1  # If not -1, we do block-based
     contig_order = False
@@ -217,8 +217,8 @@ def main():
 
         if chunk_size == -1:
             comp_tool_dict = {
-                # 'huffman_compress': huffman_compress,
-                 'zstd': zstd_comp,
+                 'huffman_compress': huffman_compress,
+                 #'zstd': zstd_comp,
                 # 'zlib': zlib_comp,
                  #'bz2': bz2_comp,
                 # 'snappy': snappy_comp,

@@ -11,7 +11,7 @@ domain_mapping = {
     "acs_wht": "OBS", "hdr_night": "OBS", "hdr_palermo": "OBS", "hst_wfc3_uvis": "OBS",
     "hst_wfc3_ir": "OBS", "spitzer_irac": "OBS", "g24_78_usb": "OBS", "jw_mirimage": "OBS",
     "tpcH_order": "DB", "tpcxbb_store": "DB", "tpcxbb_web": "DB", "tpcds_catalog": "DB",
-    "tpcds_store": "DB", "tpch_order": "DB", "tpcds_web": "DB","LLama" : "ML"
+    "tpcds_store": "DB", "tpch_order": "DB", "tpcds_web": "DB","LLama" : "ML","gov30_tw":"FP", "gov40_tw": "FP", "cms1_tw": "FP", "cms9_tw": "FP", "poi_lat_tw": "FP", "poi_lon_tw": "FP",
 }
 
 # --- Step 2: Normalize dataset names ---
@@ -19,7 +19,7 @@ def remove_trailing_pattern(s):
     return re.sub(r'(_?[fF]\d*)$', '', s)
 
 # --- Step 3: Load CSV ---
-input_path = "/mnt/c/Users/jamalids/Downloads/combine.csv"
+input_path = "/home/jamalids/Documents/Sep 6/all/nwrge.csv"
 df = pd.read_csv(input_path)
 
 df['NormalizedDatasetName'] = df['DatasetName'].apply(remove_trailing_pattern)
@@ -40,7 +40,7 @@ pivot_df = pivot_df.fillna("")
 pivot_df.reset_index(inplace=True)
 
 # --- Step 6: Save LaTeX table manually ---
-output_tex = "/mnt/c/Users/jamalids/Downloads/compression_table1.tex"
+output_tex = "/home/jamalids/Documents/Sep 6/compression_table1.tex"
 with open(output_tex, "w") as f:
     f.write("\\begin{table*}[!ht]\n")
     f.write("\\centering\n")

@@ -204,8 +204,8 @@ mpl.rcParams.update({
 })
 
 # ───────────────── Inputs/Outputs ─────────────────
-in_path = Path("/home/jamalids/Documents/Sep 6/throughput1.csv")
-out_dir = Path("/home/jamalids/Documents/Sep 6/")
+in_path = Path("/home/jamalids/Documents/Sep 6/throughput2.csv")
+out_dir = Path("/home/jamalids/Documents/Sep 6/throughput-fp")
 out_dir.mkdir(parents=True, exist_ok=True)
 
 # Output filenames

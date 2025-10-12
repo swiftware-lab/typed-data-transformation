@@ -8,10 +8,10 @@ import matplotlib.pyplot as plt
 # =========================
 # 0) Config
 # =========================
-INPUT_DIRS = ['/home/jamalids/Documents/gdelft-gpu1']   # folders containing your per-dataset CSVs
-ALL_OUT = '/home/jamalids/Documents/gdelft-gpu1/combined_all_data.csv'
-MEDIAN_OUT = '/home/jamalids/Documents/gdelft-gpu1/combined_median_rows.csv'
-PLOT_BASE = '/home/jamalids/Documents/gdelft-gpu1/gpu'  # saves {gpu}.pdf and {gpu}.png
+INPUT_DIRS = ['/home/jamalids/Documents/Sep 6/gpu-f/gdelft-gpu1']   # folders containing your per-dataset CSVs
+ALL_OUT = '/home/jamalids/Documents/Sep 6/gpu-f/gdelft-gpu1/combined_all_data.csv'
+MEDIAN_OUT = '/home/jamalids/Documents/Sep 6/gpu-f/gdelft-gpu1/combined_median_rows.csv'
+PLOT_BASE = '/home/jamalids/Documents/Sep 6/gpu-f/gdelft-gpu1/gpu'  # saves {gpu}.pdf and {gpu}.png
 
 # =========================
 # 1) Load & combine

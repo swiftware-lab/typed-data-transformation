@@ -24,7 +24,7 @@ mpl.rcParams.update({
 })
 
 # ------------------ PATHS ------------------
-csv1_path   = Path("/home/jamalids/Documents/Sep 6/zstd/zstd.csv")
+csv1_path   = Path("/home/jamalids/Documents/Sep 6/all/zstd.csv")
 timing_path = Path("/home/jamalids/Documents/Sep 6/time/tdt_selection_timing.csv")
 out_dir     = Path("/home/jamalids/Documents/Sep 6/time/plot")
 out_dir.mkdir(parents=True, exist_ok=True)

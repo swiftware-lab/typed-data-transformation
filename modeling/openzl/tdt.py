@@ -14,7 +14,7 @@ from modeling.compression_tools import (
     blosc_comp, blosc_comp_bit
 )
 
-# ---------- OpenZL import (optional) ----------
+
 try:
     import openzl.ext as zl
     _HAS_OPENZL = True
@@ -27,7 +27,7 @@ class _OpenZLCompressor:
 
 
     def __init__(self):
-        # Build a compressor and select the standard 'Compress' graph
+
         self._comp = zl.Compressor()
         graph = zl.graphs.Compress()(self._comp)
         self._comp.select_starting_graph(graph)

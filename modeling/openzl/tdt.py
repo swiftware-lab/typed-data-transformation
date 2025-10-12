@@ -4,6 +4,9 @@ import numpy as np
 import itertools
 import pandas as pd
 
+import os
+import sys
+
 # --------------------------------------------------------------------
 
 from modeling.xor_based import encode_xor_floats
@@ -226,10 +229,6 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
 
     return stat_array
 
-import os
-import sys
-import numpy as np
-import pandas as pd
 
 def main():
     dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final"

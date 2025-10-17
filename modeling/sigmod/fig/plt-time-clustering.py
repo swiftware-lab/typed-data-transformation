@@ -165,18 +165,26 @@ chunk_after   = df_final["Chunked_AfterClustering_s"].values
 plt.figure(figsize=(6.5, 3))  # fits VLDB column
 x = np.arange(len(labels_sorted))
 
-plt.plot(x, std_time,     label="Standard")
-plt.plot(x, chunk_before, label="TDT(without clustering)")
-plt.plot(x, chunk_after,  label="TDT( with clustering)")
+# plt.plot(x, std_time,     label="Standard zstd")
+# plt.plot(x, chunk_before, label="TDT +zstd (Static Mode)")
+# plt.plot(x, chunk_after,  label="TDT+ zstd(Dynamic Mode )")
 
 #plt.xlabel("Dataset ID")
 #plt.ylabel("Time (s)")
 #plt.xticks(x, labels_sorted, rotation=0)
 
+# --- replace your three plt.plot(...) lines with these ---
+plt.plot(x, std_time,     label="Standard Zstd",           color="#2ca02c", linewidth=1.6)  # green
+plt.plot(x, chunk_before, label="TDT+Zstd (Static Mode)",  color="#1f77b4", linewidth=1.6)  # blue
+plt.plot(x, chunk_after,  label="TDT+Zstd (Dynamic Mode)", color="#ff7f0e", linewidth=1.8)  # orange
+
+# (optional niceties)
+plt.ylabel("Time (s)")  # short unit
+plt.legend(frameon=False, ncol=3)  # single row if space allows
 
 
 plt.yscale("log")
-plt.ylabel("Time (s, log scale)")
+plt.ylabel("Time (second)")
 plt.xticks(x, labels_sorted, rotation=90, ha="center")
 
 plt.legend(frameon=False)

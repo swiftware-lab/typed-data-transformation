@@ -147,11 +147,11 @@ mpl.rcParams.update({
     "text.usetex": False,
     "font.family": "serif",
     "font.serif": ["Times New Roman", "Latin Modern Roman", "Times", "DejaVu Serif"],
-    "font.size": 16,
-    "axes.labelsize": 16,
-    "xtick.labelsize": 16,
-    "ytick.labelsize": 16,
-    "legend.fontsize": 16,
+    "font.size": 20,
+    "axes.labelsize": 28,
+    "xtick.labelsize": 20,
+    "ytick.labelsize": 20,
+    "legend.fontsize": 20,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 })
@@ -275,11 +275,11 @@ pivot = pivot.reindex(id_order)
 def map_method(label: str) -> str:
     s = str(label).lower()
     if 'tdt' in s:
-        return 'TDT'
+        return 'TDT +zstd'
     if 'field' in s or 'ieee' in s or 's/e/m' in s:
-        return 'IEEE-754'
+        return 'IEEE754+zstd'
     if 'standard' in s or 'baseline' in s or 'raw' in s or 'whole' in s:
-        return 'standard'
+        return 'zstd'
     return label
 
 pivot = pivot.rename(columns={c: map_method(c) for c in pivot.columns})

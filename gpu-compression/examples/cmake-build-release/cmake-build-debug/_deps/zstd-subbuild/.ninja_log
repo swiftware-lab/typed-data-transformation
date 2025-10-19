@@ -1,0 +1,21 @@
+# ninja log v6
+10571	10574	1758975498934614691	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-done	9e53aaa79acba7c9
+10571	10574	1758975498934614691	CMakeFiles/zstd-populate-complete	9e53aaa79acba7c9
+10569	10571	1758975498931614683	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-test	171bdf7ed1830ae1
+10561	10563	1758975498923614663	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-patch	981a22b670bf36c9
+10561	10563	1758975498923614663	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-patch	981a22b670bf36c9
+10563	10565	1758975498925614668	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-configure	a1687c46185b8fa2
+10558	10561	1758975498921614658	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-update	4a749d5d56035081
+0	3	1758975488363588125	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-mkdir	a9c8c9ceb4397296
+10571	10574	1758975498934614691	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-done	9e53aaa79acba7c9
+10571	10574	1758975498934614691	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/CMakeFiles/zstd-populate-complete	9e53aaa79acba7c9
+10563	10565	1758975498925614668	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-configure	a1687c46185b8fa2
+10565	10567	1758975498927614673	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-build	6b54cd2383facfb1
+10567	10569	1758975498929614678	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-install	60a695c4f3a2b22
+10567	10569	1758975498929614678	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-install	60a695c4f3a2b22
+0	3	1758975488363588125	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-mkdir	a9c8c9ceb4397296
+10565	10567	1758975498927614673	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-build	6b54cd2383facfb1
+3	10558	1758975498918614650	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-download	f4ae21034ed7a1ee
+10558	10561	1758975498921614658	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-update	4a749d5d56035081
+3	10558	1758975498918614650	/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-download	f4ae21034ed7a1ee
+10569	10571	1758975498931614683	zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-test	171bdf7ed1830ae1

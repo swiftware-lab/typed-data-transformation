@@ -1,0 +1,127 @@
+/home/jamalids/.local/share/JetBrains/Toolbox/apps/clion/bin/cmake/linux/x64/bin/cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_MAKE_PROGRAM=/home/jamalids/.local/share/JetBrains/Toolbox/apps/clion/bin/ninja/linux/x64/ninja -DCMAKE_C_COMPILER=/usr/bin/gcc -DCMAKE_CXX_COMPILER=/usr/bin/g++ -DCUDA_TOOLKIT_ROOT_DIR=/usr/local/cuda-12.3 -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.3/bin/nvcc -DCMAKE_CUDA_ARCHITECTURES=86 "-DCMAKE_CUDA_FLAGS=-Xcompiler -fopenmp" -DCMAKE_INCLUDE_PATH=/usr/include/nvcomp_11;/usr/local/cuda-12.3/include -DCMAKE_LIBRARY_PATH=/lib/x86_64-linux-gnu;/usr/local/cuda-12.3/targets/x86_64-linux/lib "-DCMAKE_EXE_LINKER_FLAGS=-L/lib/x86_64-linux-gnu -lnvcomp -L/usr/local/cuda-12.3/targets/x86_64-linux/lib -lcudart -lnvToolsExt -Wl,-rpath,/usr/local/cuda-12.3/targets/x86_64-linux/lib" -G Ninja -S /home/jamalids/Documents/gpu11/typed-data-transformation -B /home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug
+-- Found OpenMP_C: -fopenmp (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP_CUDA: -fopenmp (found version "4.5")
+-- Building examples as part of the nvCOMP library build.
+CMake Deprecation Warning at cmake-build-debug/_deps/zstd-src/build/cmake/CMakeLists.txt:10 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- ZSTD VERSION: 1.5.6
+-- CMAKE_INSTALL_PREFIX: /usr/local
+-- CMAKE_INSTALL_LIBDIR: lib
+-- ZSTD_LEGACY_SUPPORT defined!
+-- ZSTD_MULTITHREAD_SUPPORT is enabled
+-- Failed to find LLVM FileCheck
+-- Google Benchmark version: v1.9.0, normalized to 1.9.0
+-- Performing Test HAVE_STD_REGEX -- success
+-- Performing Test HAVE_GNU_POSIX_REGEX -- failed to compile
+-- Performing Test HAVE_POSIX_REGEX -- success
+-- Performing Test HAVE_STEADY_CLOCK -- success
+-- Performing Test HAVE_PTHREAD_AFFINITY -- success
+CMake Deprecation Warning at CMakeLists.txt:1 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- Looking for Google Test sources
+-- Looking for Google Test sources in /home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/googlebenchmark-src/googletest
+CMake Warning at CMakeLists.txt:37 (message):
+  Did not find Google Test sources! Fetching from web...
+
+
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest
+[1/7] Performing update step for 'googletest'
+-- Already at requested tag: release-1.11.0
+[2/7] No patch step for 'googletest'
+[3/7] No configure step for 'googletest'
+[4/7] No build step for 'googletest'
+[5/7] No install step for 'googletest'
+[6/7] No test step for 'googletest'
+[7/7] Completed 'googletest'
+CMake Deprecation Warning at cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest/src/CMakeLists.txt:4 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+CMake Deprecation Warning at cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest/src/googlemock/CMakeLists.txt:45 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+CMake Deprecation Warning at cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest/src/googletest/CMakeLists.txt:56 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- Found OpenMP_C: -fopenmp (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP_CUDA: -fopenmp (found version "4.5")
+-- Configuring done (5.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug
+
+Cannot get compiler information:
+	Compiler exited with error code 1: gcc -xc++ -std=c++14 -D__CUDA_ARCH_LIST__=600,700,750,800,860,890,900 -E -x c++ -D__CUDACC__ -D__NVCC__ -fopenmp -I/usr/local/cuda-12.3/bin/../targets/x86_64-linux/include -isystem /usr/include -isystem /usr/local/cuda-12.3/targets/x86_64-linux/include -D__CUDACC_VER_MAJOR__=12 -D__CUDACC_VER_MINOR__=3 -D__CUDACC_VER_BUILD__=52 -D__CUDA_API_VER_MAJOR__=12 -D__CUDA_API_VER_MINOR__=3 -D__NVCC_DIAG_PRAGMA_SUPPORT__=1 -include cuda_runtime.h -m64 -g -fpch-preprocess -v -dD -E
+	Using built-in specs.
+	COLLECT_GCC=/usr/bin/gcc
+	OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa
+	OFFLOAD_TARGET_DEFAULT=1
+	Target: x86_64-linux-gnu
+	Configured with: ../src/configure -v --with-pkgversion='Ubuntu 11.4.0-1ubuntu1~22.04.2' --with-bugurl=file:///usr/share/doc/gcc-11/README.Bugs --enable-languages=c,ada,c++,go,brig,d,fortran,objc,obj-c++,m2 --prefix=/usr --with-gcc-major-version-only --program-suffix=-11 --program-prefix=x86_64-linux-gnu- --enable-shared --enable-linker-build-id --libexecdir=/usr/lib --without-included-gettext --enable-threads=posix --libdir=/usr/lib --enable-nls --enable-bootstrap --enable-clocale=gnu --enable-libstdcxx-debug --enable-libstdcxx-time=yes --with-default-libstdcxx-abi=new --enable-gnu-unique-object --disable-vtable-verify --enable-plugin --enable-default-pie --with-system-zlib --enable-libphobos-checking=release --with-target-system-zlib=auto --enable-objc-gc=auto --enable-multiarch --disable-werror --enable-cet --with-arch-32=i686 --with-abi=m64 --with-multilib-list=m32,m64,mx32 --enable-multilib --with-tune=generic --enable-offload-targets=nvptx-none=/build/gcc-11-2Y5pKs/gcc-11-11.4.0/debian/tmp-nvptx/usr,amdgcn-amdhsa=/build/gcc-11-2Y5pKs/gcc-11-11.4.0/debian/tmp-gcn/usr --without-cuda-driver --enable-checking=release --build=x86_64-linux-gnu --host=x86_64-linux-gnu --target=x86_64-linux-gnu --with-build-config=bootstrap-lto-lean --enable-link-serialization=2
+	Thread model: posix
+	Supported LTO compression algorithms: zlib zstd
+	gcc version 11.4.0 (Ubuntu 11.4.0-1ubuntu1~22.04.2) 
+	COLLECT_GCC_OPTIONS='-std=c++14' '-D' '__CUDA_ARCH_LIST__=600,700,750,800,860,890,900' '-E' '-D' '__CUDACC__' '-D' '__NVCC__' '-fopenmp' '-I' '/usr/local/cuda-12.3/bin/../targets/x86_64-linux/include' '-isystem' '/usr/include' '-isystem' '/usr/local/cuda-12.3/targets/x86_64-linux/include' '-D' '__CUDACC_VER_MAJOR__=12' '-D' '__CUDACC_VER_MINOR__=3' '-D' '__CUDACC_VER_BUILD__=52' '-D' '__CUDA_API_VER_MAJOR__=12' '-D' '__CUDA_API_VER_MINOR__=3' '-D' '__NVCC_DIAG_PRAGMA_SUPPORT__=1' '-include' 'cuda_runtime.h' '-m64' '-g' '-fpch-preprocess' '-v' '-dD' '-E' '-D' '___CIDR_DEFINITIONS_END' '-mtune=generic' '-march=x86-64' '-pthread'
+	 /usr/lib/gcc/x86_64-linux-gnu/11/cc1plus -E -quiet -v @/tmp/cc1phFDi -imultiarch x86_64-linux-gnu -D_GNU_SOURCE -D_REENTRANT -D __CUDA_ARCH_LIST__=600,700,750,800,860,890,900 -D __CUDACC__ -D __NVCC__ -D __CUDACC_VER_MAJOR__=12 -D __CUDACC_VER_MINOR__=3 -D __CUDACC_VER_BUILD__=52 -D __CUDA_API_VER_MAJOR__=12 -D __CUDA_API_VER_MINOR__=3 -D __NVCC_DIAG_PRAGMA_SUPPORT__=1 -D ___CIDR_DEFINITIONS_END -isystem /usr/include -isystem /usr/local/cuda-12.3/targets/x86_64-linux/include -include cuda_runtime.h /tmp/compiler-file1718554858683036142 -m64 -mtune=generic -march=x86-64 -std=c++14 -fopenmp -fpch-preprocess -g -fworking-directory -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -dD -dumpbase compiler-file1718554858683036142
+	ignoring duplicate directory "/usr/include/x86_64-linux-gnu/c++/11"
+	ignoring nonexistent directory "/usr/local/include/x86_64-linux-gnu"
+	ignoring nonexistent directory "/usr/lib/gcc/x86_64-linux-gnu/11/include-fixed"
+	ignoring nonexistent directory "/usr/lib/gcc/x86_64-linux-gnu/11/../../../../x86_64-linux-gnu/include"
+	ignoring duplicate directory "/usr/include"
+	ignoring duplicate directory "/usr/local/cuda-12.3/bin/../targets/x86_64-linux/include"
+	  as it is a non-system directory that duplicates a system directory
+	#include "..." search starts here:
+	#include <...> search starts here:
+	 /usr/include
+	 /usr/local/cuda-12.3/targets/x86_64-linux/include
+	 /usr/include/c++/11
+	 /usr/include/x86_64-linux-gnu/c++/11
+	 /usr/include/c++/11/backward
+	 /usr/lib/gcc/x86_64-linux-gnu/11/include
+	 /usr/local/include
+	 /usr/include/x86_64-linux-gnu
+	End of search list.
+	In file included from /usr/include/crt/math_functions.h:9075,
+	                 from /usr/include/crt/common_functions.h:303,
+	                 from /usr/include/cuda_runtime.h:115,
+	                 from <command-line>:
+	/usr/include/c++/11/cmath:45:15: fatal error: math.h: No such file or directory
+	   45 | #include_next <math.h>
+	      |               ^~~~~~~~
+	compilation terminated.
+	
+	

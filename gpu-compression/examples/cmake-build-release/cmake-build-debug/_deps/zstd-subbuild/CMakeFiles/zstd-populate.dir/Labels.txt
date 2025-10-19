@@ -1,0 +1,14 @@
+# Target labels
+ zstd-populate
+# Source files and their labels
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/CMakeFiles/zstd-populate
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/CMakeFiles/zstd-populate.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/CMakeFiles/zstd-populate-complete.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-build.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-configure.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-download.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-install.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-mkdir.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-patch.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-test.rule
+/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug/_deps/zstd-subbuild/zstd-populate-prefix/src/zstd-populate-stamp/zstd-populate-update.rule

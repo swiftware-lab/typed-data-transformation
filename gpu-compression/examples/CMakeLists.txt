@@ -145,11 +145,13 @@ if (ZLIB_FOUND)
 else()
   message(WARNING "Skipping building Gzip GPU decompression example, as the zlib library was not found.")
 endif()
-find_package(ZLIB REQUIRED)
-target_link_libraries(gdeflate_cpu_compression PRIVATE ZLIB::ZLIB)
+#find_package(ZLIB REQUIRED)
+#target_link_libraries(gdeflate_cpu_compression PRIVATE ZLIB::ZLIB)
 find_path(ZSTD_INCLUDE_DIR NAMES zstd.h
         HINTS
         /usr/include
         /usr/local/include
 )
-target_link_libraries(gdeflate_cpu_compression PRIVATE lz4)
+if (TARGET gdeflate_cpu_compression)
+  target_link_libraries(gdeflate_cpu_compression PRIVATE lz4)
+endif()

@@ -1,0 +1,1002 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1,
+						2,
+						5,
+						11,
+						12
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Debug-f5ebdc15457944623624.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.24"
+					},
+					"projectIndex" : 0,
+					"source" : "."
+				},
+				{
+					"build" : "gpu-compression/examples",
+					"jsonFile" : "directory-gpu-compression.examples-Debug-dc68c771c707de0bd678.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.24"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "gpu-compression/examples",
+					"targetIndexes" : 
+					[
+						15,
+						16,
+						26,
+						27,
+						31,
+						32,
+						33
+					]
+				},
+				{
+					"build" : "_deps/zstd-build",
+					"childIndexes" : 
+					[
+						3,
+						4
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.zstd-build-Debug-757693c052a1b9a8da3b.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.5"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "cmake-build-debug/_deps/zstd-src/build/cmake",
+					"targetIndexes" : 
+					[
+						11
+					]
+				},
+				{
+					"build" : "_deps/zstd-build/lib",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.zstd-build.lib-Debug-6f8100837ccb569dd935.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.5"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 2,
+					"source" : "cmake-build-debug/_deps/zstd-src/build/cmake/lib",
+					"targetIndexes" : 
+					[
+						29,
+						55
+					]
+				},
+				{
+					"build" : "_deps/zstd-build/programs",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.zstd-build.programs-Debug-22d5a36b82b1d5d032d3.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.5"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 3,
+					"source" : "cmake-build-debug/_deps/zstd-src/build/cmake/programs",
+					"targetIndexes" : 
+					[
+						56,
+						57,
+						61,
+						62,
+						64,
+						66,
+						67,
+						68,
+						69,
+						70
+					]
+				},
+				{
+					"build" : "_deps/googlebenchmark-build",
+					"childIndexes" : 
+					[
+						6,
+						7,
+						10
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.googlebenchmark-build-Debug-ac37b2544f7848d6966a.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 4,
+					"source" : "cmake-build-debug/_deps/googlebenchmark-src"
+				},
+				{
+					"build" : "_deps/googlebenchmark-build/src",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.googlebenchmark-build.src-Debug-6a8db7a132edffcb2a80.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10"
+					},
+					"parentIndex" : 5,
+					"projectIndex" : 4,
+					"source" : "cmake-build-debug/_deps/googlebenchmark-src/src",
+					"targetIndexes" : 
+					[
+						2,
+						4
+					]
+				},
+				{
+					"build" : "_deps/googlebenchmark-build/third_party/googletest/build",
+					"childIndexes" : 
+					[
+						8
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.googlebenchmark-build.third_party.googletest.build-Debug-e5e3d7070cc9aa302dea.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "2.8.12"
+					},
+					"parentIndex" : 5,
+					"projectIndex" : 5,
+					"source" : "cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest/src"
+				},
+				{
+					"build" : "_deps/googlebenchmark-build/third_party/googletest/build/googlemock",
+					"childIndexes" : 
+					[
+						9
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.googlebenchmark-build.third_party.googletest.build.googlemock-Debug-bf199df91899a742f9a4.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "2.8.12"
+					},
+					"parentIndex" : 7,
+					"projectIndex" : 6,
+					"source" : "cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest/src/googlemock",
+					"targetIndexes" : 
+					[
+						22,
+						23
+					]
+				},
+				{
+					"build" : "_deps/googlebenchmark-build/third_party/googletest/build/googletest",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-_deps.googlebenchmark-build.third_party.googletest.build.googletest-Debug-d0c6f7f0ac81ad71f23d.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "2.8.12"
+					},
+					"parentIndex" : 8,
+					"projectIndex" : 7,
+					"source" : "cmake-build-debug/_deps/googlebenchmark-build/third_party/googletest/src/googletest",
+					"targetIndexes" : 
+					[
+						24,
+						25
+					]
+				},
+				{
+					"build" : "_deps/googlebenchmark-build/test",
+					"jsonFile" : "directory-_deps.googlebenchmark-build.test-Debug-43d89bdd72e0f6b723a8.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10"
+					},
+					"parentIndex" : 5,
+					"projectIndex" : 4,
+					"source" : "cmake-build-debug/_deps/googlebenchmark-src/test",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						3,
+						5,
+						6,
+						7,
+						8,
+						9,
+						10,
+						12,
+						13,
+						14,
+						17,
+						18,
+						19,
+						20,
+						21,
+						28,
+						30,
+						34,
+						35,
+						36,
+						37,
+						38,
+						39,
+						41,
+						42,
+						43,
+						44,
+						45,
+						46,
+						47,
+						48,
+						49,
+						50,
+						51,
+						52,
+						53,
+						54,
+						58,
+						59,
+						60
+					]
+				},
+				{
+					"build" : "_deps/argparse-build",
+					"jsonFile" : "directory-_deps.argparse-build-Debug-93cfd980bf8d2492b531.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.12.4"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 8,
+					"source" : "cmake-build-debug/_deps/argparse-src"
+				},
+				{
+					"build" : "external_tools",
+					"jsonFile" : "directory-external_tools-Debug-6e3803bc9dcdff3e28ca.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.24"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 9,
+					"source" : "external_tools",
+					"targetIndexes" : 
+					[
+						40,
+						63,
+						65
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1,
+						4,
+						8,
+						9
+					],
+					"directoryIndexes" : 
+					[
+						0,
+						1
+					],
+					"name" : "typed_data_transformation",
+					"targetIndexes" : 
+					[
+						15,
+						16,
+						26,
+						27,
+						31,
+						32,
+						33
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						2,
+						3
+					],
+					"directoryIndexes" : 
+					[
+						2
+					],
+					"name" : "zstd",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						11
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						3
+					],
+					"name" : "libzstd",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						29,
+						55
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						4
+					],
+					"name" : "programs",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						56,
+						57,
+						61,
+						62,
+						64,
+						66,
+						67,
+						68,
+						69,
+						70
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						5
+					],
+					"directoryIndexes" : 
+					[
+						5,
+						6,
+						10
+					],
+					"name" : "benchmark",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3,
+						4,
+						5,
+						6,
+						7,
+						8,
+						9,
+						10,
+						12,
+						13,
+						14,
+						17,
+						18,
+						19,
+						20,
+						21,
+						28,
+						30,
+						34,
+						35,
+						36,
+						37,
+						38,
+						39,
+						41,
+						42,
+						43,
+						44,
+						45,
+						46,
+						47,
+						48,
+						49,
+						50,
+						51,
+						52,
+						53,
+						54,
+						58,
+						59,
+						60
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						6
+					],
+					"directoryIndexes" : 
+					[
+						7
+					],
+					"name" : "googletest-distribution",
+					"parentIndex" : 4
+				},
+				{
+					"childIndexes" : 
+					[
+						7
+					],
+					"directoryIndexes" : 
+					[
+						8
+					],
+					"name" : "gmock",
+					"parentIndex" : 5,
+					"targetIndexes" : 
+					[
+						22,
+						23
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						9
+					],
+					"name" : "gtest",
+					"parentIndex" : 6,
+					"targetIndexes" : 
+					[
+						24,
+						25
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						11
+					],
+					"name" : "argparse",
+					"parentIndex" : 0
+				},
+				{
+					"directoryIndexes" : 
+					[
+						12
+					],
+					"name" : "zstd-test-project",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						40,
+						63,
+						65
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 10,
+					"id" : "args_product_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-args_product_test-Debug-0f554130668cee5ab85f.json",
+					"name" : "args_product_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "basic_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-basic_test-Debug-6fe86d1ed3504c5fd958.json",
+					"name" : "basic_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "benchmark::@a5e768fe43450e220d4b",
+					"jsonFile" : "target-benchmark-Debug-b37d6975f51ed8902a78.json",
+					"name" : "benchmark",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_gtest-Debug-daf2b26353e63cbe8b53.json",
+					"name" : "benchmark_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "benchmark_main::@a5e768fe43450e220d4b",
+					"jsonFile" : "target-benchmark_main-Debug-19a34c61ef1b15faf7dd.json",
+					"name" : "benchmark_main",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_min_time_flag_iters_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_min_time_flag_iters_test-Debug-6f896b4376ac3236295b.json",
+					"name" : "benchmark_min_time_flag_iters_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_min_time_flag_time_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_min_time_flag_time_test-Debug-41a1e757165d5dfb92e5.json",
+					"name" : "benchmark_min_time_flag_time_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_name_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_name_gtest-Debug-638f9776470437f4e013.json",
+					"name" : "benchmark_name_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_random_interleaving_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_random_interleaving_gtest-Debug-1cae086cf0bb1b4bcec8.json",
+					"name" : "benchmark_random_interleaving_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_setup_teardown_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_setup_teardown_test-Debug-4a9d2c834fdd2788453a.json",
+					"name" : "benchmark_setup_teardown_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "benchmark_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-benchmark_test-Debug-60908e99caf22a5e0a28.json",
+					"name" : "benchmark_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "clean-all::@ca7a33be7e8493a29717",
+					"jsonFile" : "target-clean-all-Debug-0a899d7a1c362cc8e642.json",
+					"name" : "clean-all",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "commandlineflags_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-commandlineflags_gtest-Debug-3905e01934469d60a174.json",
+					"name" : "commandlineflags_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "complexity_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-complexity_test-Debug-3431bc826453e83c933f.json",
+					"name" : "complexity_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "cxx03_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-cxx03_test-Debug-b3a327b8c16532ce42fb.json",
+					"name" : "cxx03_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "deflate_cpu_compression::@d5806821c77a7752c1db",
+					"jsonFile" : "target-deflate_cpu_compression-Debug-15f42981546e0753d565.json",
+					"name" : "deflate_cpu_compression",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "deflate_cpu_decompression::@d5806821c77a7752c1db",
+					"jsonFile" : "target-deflate_cpu_decompression-Debug-3670a7bfef46125ede17.json",
+					"name" : "deflate_cpu_decompression",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "diagnostics_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-diagnostics_test-Debug-fb750c9b6d97db110b4b.json",
+					"name" : "diagnostics_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "display_aggregates_only_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-display_aggregates_only_test-Debug-4fed21f221a000841b73.json",
+					"name" : "display_aggregates_only_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "donotoptimize_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-donotoptimize_test-Debug-8d8fc4aa68a5157bf16f.json",
+					"name" : "donotoptimize_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "filter_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-filter_test-Debug-70501fa2e131abb43673.json",
+					"name" : "filter_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "fixture_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-fixture_test-Debug-0ab66a17f5ed7af2f54b.json",
+					"name" : "fixture_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 8,
+					"id" : "gmock::@0407434f1fbe89389ebe",
+					"jsonFile" : "target-gmock-Debug-8e5e56448ac2bf5ff870.json",
+					"name" : "gmock",
+					"projectIndex" : 6
+				},
+				{
+					"directoryIndex" : 8,
+					"id" : "gmock_main::@0407434f1fbe89389ebe",
+					"jsonFile" : "target-gmock_main-Debug-238437665a3cbebcd2fc.json",
+					"name" : "gmock_main",
+					"projectIndex" : 6
+				},
+				{
+					"directoryIndex" : 9,
+					"id" : "gtest::@6a2c6d4858bc3e52dce7",
+					"jsonFile" : "target-gtest-Debug-d1f28bee3cd616ea217e.json",
+					"name" : "gtest",
+					"projectIndex" : 7
+				},
+				{
+					"directoryIndex" : 9,
+					"id" : "gtest_main::@6a2c6d4858bc3e52dce7",
+					"jsonFile" : "target-gtest_main-Debug-9f2befb565457bee6150.json",
+					"name" : "gtest_main",
+					"projectIndex" : 7
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "gzip_gpu_decompression::@d5806821c77a7752c1db",
+					"jsonFile" : "target-gzip_gpu_decompression-Debug-bfee460914a24945eb32.json",
+					"name" : "gzip_gpu_decompression",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "high_level_quickstart_example::@d5806821c77a7752c1db",
+					"jsonFile" : "target-high_level_quickstart_example-Debug-1eea44768325c16b86eb.json",
+					"name" : "high_level_quickstart_example",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "internal_threading_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-internal_threading_test-Debug-f6587e9a178665faf5ed.json",
+					"name" : "internal_threading_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "libzstd_static::@ce257b546cf505c1d048",
+					"jsonFile" : "target-libzstd_static-Debug-544fc9d8e7367d2855f5.json",
+					"name" : "libzstd_static",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "link_main_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-link_main_test-Debug-0650bd1c0d921c5da553.json",
+					"name" : "link_main_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "low_level_quickstart_example::@d5806821c77a7752c1db",
+					"jsonFile" : "target-low_level_quickstart_example-Debug-6afe6f27da2d450736b8.json",
+					"name" : "low_level_quickstart_example",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "lz4_cpu_compression::@d5806821c77a7752c1db",
+					"jsonFile" : "target-lz4_cpu_compression-Debug-7c28e3299eb6f5693850.json",
+					"name" : "lz4_cpu_compression",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "lz4_cpu_decompression::@d5806821c77a7752c1db",
+					"jsonFile" : "target-lz4_cpu_decompression-Debug-5e786bd71bae52fa53eb.json",
+					"name" : "lz4_cpu_decompression",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "map_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-map_test-Debug-580a48b9a80c277f8535.json",
+					"name" : "map_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "memory_manager_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-memory_manager_test-Debug-f83bb987fa1197ba3fdb.json",
+					"name" : "memory_manager_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "min_time_parse_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-min_time_parse_gtest-Debug-6e936518437d02f452eb.json",
+					"name" : "min_time_parse_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "multiple_ranges_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-multiple_ranges_test-Debug-1b7a73dbdd73325cbd1c.json",
+					"name" : "multiple_ranges_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "options_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-options_test-Debug-e38836af12c721266335.json",
+					"name" : "options_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "output_test_helper::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-output_test_helper-Debug-42c733c262c452d95b44.json",
+					"name" : "output_test_helper",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 12,
+					"id" : "parallel-test::@3f6ce898b1de8331a83a",
+					"jsonFile" : "target-parallel-test-Debug-bf4c0a262f0ee5d1da41.json",
+					"name" : "parallel-test",
+					"projectIndex" : 9
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "perf_counters_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-perf_counters_gtest-Debug-7bb5199ba062a05d56c5.json",
+					"name" : "perf_counters_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "perf_counters_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-perf_counters_test-Debug-addee4977b532b8666c0.json",
+					"name" : "perf_counters_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "profiler_manager_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-profiler_manager_test-Debug-6ea7457d1986624bdcc4.json",
+					"name" : "profiler_manager_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "register_benchmark_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-register_benchmark_test-Debug-45f8857390869a745ec0.json",
+					"name" : "register_benchmark_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "repetitions_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-repetitions_test-Debug-427f3cc354bdd2360371.json",
+					"name" : "repetitions_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "report_aggregates_only_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-report_aggregates_only_test-Debug-bc6cba3b44f2fac1210c.json",
+					"name" : "report_aggregates_only_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "reporter_output_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-reporter_output_test-Debug-f5696ef16f77bfdebb8a.json",
+					"name" : "reporter_output_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "skip_with_error_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-skip_with_error_test-Debug-ef3e51cb5eeccb461ba2.json",
+					"name" : "skip_with_error_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "spec_arg_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-spec_arg_test-Debug-deb351120ded8816494f.json",
+					"name" : "spec_arg_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "spec_arg_verbosity_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-spec_arg_verbosity_test-Debug-1159626465fa6d7bcb8e.json",
+					"name" : "spec_arg_verbosity_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "statistics_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-statistics_gtest-Debug-400f3887b1321538bbcd.json",
+					"name" : "statistics_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "string_util_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-string_util_gtest-Debug-86aa474ad2d4cb65e6ad.json",
+					"name" : "string_util_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "templated_fixture_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-templated_fixture_test-Debug-b20a3c50e1d06bdd62b5.json",
+					"name" : "templated_fixture_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "time_unit_gtest::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-time_unit_gtest-Debug-47c18b9492cacd26edfc.json",
+					"name" : "time_unit_gtest",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "uninstall::@ce257b546cf505c1d048",
+					"jsonFile" : "target-uninstall-Debug-8b12113c666cc4386c20.json",
+					"name" : "uninstall",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "unzstd::@18563dce6c7680baa1af",
+					"jsonFile" : "target-unzstd-Debug-71be85a90ae6ca26e0dc.json",
+					"name" : "unzstd",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "unzstd.1::@18563dce6c7680baa1af",
+					"jsonFile" : "target-unzstd.1-Debug-47df73fb00cce55209b8.json",
+					"name" : "unzstd.1",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "user_counters_tabular_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-user_counters_tabular_test-Debug-8b1f87d4ee588303a729.json",
+					"name" : "user_counters_tabular_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "user_counters_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-user_counters_test-Debug-0c9a23894f09216b0682.json",
+					"name" : "user_counters_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 10,
+					"id" : "user_counters_thousands_test::@9752ebbe7f3c181fdae4",
+					"jsonFile" : "target-user_counters_thousands_test-Debug-5dd3517c2de394fefa21.json",
+					"name" : "user_counters_thousands_test",
+					"projectIndex" : 4
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstd::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstd-Debug-3a456d2e5b9766e95093.json",
+					"name" : "zstd",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstd-frugal::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstd-frugal-Debug-4ac699f74b2c70e82cba.json",
+					"name" : "zstd-frugal",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 12,
+					"id" : "zstd-test::@3f6ce898b1de8331a83a",
+					"jsonFile" : "target-zstd-test-Debug-60f1a63f6e2827f7a0ed.json",
+					"name" : "zstd-test",
+					"projectIndex" : 9
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstd.1::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstd.1-Debug-01c8a72e302933ad9804.json",
+					"name" : "zstd.1",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 12,
+					"id" : "zstd2-test::@3f6ce898b1de8331a83a",
+					"jsonFile" : "target-zstd2-test-Debug-2e9f8edb34469856f101.json",
+					"name" : "zstd2-test",
+					"projectIndex" : 9
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstdcat::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstdcat-Debug-c9dd139dfbb42b637e50.json",
+					"name" : "zstdcat",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstdcat.1::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstdcat.1-Debug-05424c84948d8a43f597.json",
+					"name" : "zstdcat.1",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstdgrep.1::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstdgrep.1-Debug-62ac35a79b7d8c03195e.json",
+					"name" : "zstdgrep.1",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstdless.1::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstdless.1-Debug-c01a76386090fcb6f063.json",
+					"name" : "zstdless.1",
+					"projectIndex" : 3
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "zstdmt::@18563dce6c7680baa1af",
+					"jsonFile" : "target-zstdmt-Debug-1dfc4864496cb2142dbd.json",
+					"name" : "zstdmt",
+					"projectIndex" : 3
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "/home/jamalids/Documents/gpu11/typed-data-transformation/cmake-build-debug",
+		"source" : "/home/jamalids/Documents/gpu11/typed-data-transformation"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 7
+	}
+}

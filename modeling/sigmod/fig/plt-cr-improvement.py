@@ -1,8 +1,6 @@
-import pandas as pd
-import matplotlib.pyplot as plt
-from scipy.stats import gmean
+
 import pandas as pd, matplotlib.pyplot as plt, seaborn as sns, matplotlib as mpl
-from scipy.stats import gmean
+
 import numpy as np
 
 # ── VLDB font setup ────────────────────────────────────────────────
@@ -193,11 +191,11 @@ mpl.rcParams.update({
     "text.usetex": False,
     "font.family": "serif",
     "font.serif": ["Times New Roman", "Latin Modern Roman", "Times", "DejaVu Serif"],
-    "font.size": 11,
-    "axes.labelsize": 10,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "legend.fontsize": 10,
+    "font.size": 14,
+    "axes.labelsize": 14,
+    "xtick.labelsize": 14,
+    "ytick.labelsize": 14,
+    "legend.fontsize": 14,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 })

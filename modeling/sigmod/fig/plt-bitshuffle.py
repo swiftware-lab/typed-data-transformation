@@ -215,3 +215,12 @@ plt.savefig("/home/jamalids/Documents/Sep 6/bitshuffle/transformation-plot-vldb.
 plt.close()
 
 print("✅ VLDB-style grouped bar plot with horizontal legend INSIDE saved.")
+# --- GMean CRI: TDT over Bitshuffle ---
+# CRI_i = TDT_zstd_i / bitshuffle_zstd_i,  GMean = exp(mean(log(CRI_i)))
+ratios = (df["TDT_zstd"] / df["bitshuffle_zstd"]).to_numpy()
+
+# guard against zeros/negatives before log
+ratios = ratios[np.isfinite(ratios) & (ratios > 0)]
+
+gmean_cri = float(np.exp(np.mean(np.log(ratios))))
+print(f"{gmean_cri:.4f}x")

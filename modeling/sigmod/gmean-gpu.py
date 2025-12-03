@@ -5,7 +5,7 @@ from pathlib import Path
 # =======================
 # Config (update paths if needed)
 # =======================
-INPUT_CSV  = Path("/home/jamalids/Documents/Sep 6/gpu-f/nvcomp::zstd.csv")
+INPUT_CSV  = Path("/home/jamalids/Documents/Sep 6/gpu-f/nwrge.csv")
 OUTPUT_CSV = Path("/home/jamalids/Documents/Sep 6/gpu-f/CRI_Component_over_Whole_by_Dataset.csv")
 USE_GEOMETRIC_MEAN = True  # set False for arithmetic mean
 

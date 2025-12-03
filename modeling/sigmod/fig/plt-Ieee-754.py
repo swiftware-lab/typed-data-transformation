@@ -226,3 +226,20 @@ print({
     "png": str(png_path),
     "pdf": str(pdf_path)
 })
+
+# ---- Geometric means for IEEE-754 and standard (print only) ----
+# ---- Geometric means in fixed order: ["standard", "IEEE-754", "TDT"] ----
+def gmean_positive(arr: np.ndarray) -> float:
+    arr = np.asarray(arr, dtype=float)
+    arr = arr[np.isfinite(arr) & (arr > 0)]
+    return float(np.exp(np.mean(np.log(arr)))) if arr.size else float("nan")
+
+method_order = ["standard", "IEE", "TDT"]
+present = [m for m in method_order if m in pivot.columns]
+
+gmeans = {m: gmean_positive(pivot[m].values) for m in present}
+
+# Print only these gmeans, in the requested order
+for m in method_order:
+    if m in gmeans:
+        print(f"{m} gmean: {gmeans[m]:.6f}")

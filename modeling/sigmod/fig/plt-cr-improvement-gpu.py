@@ -16,11 +16,11 @@ mpl.rcParams.update({
     "text.usetex": False,
     "font.family": "serif",
     "font.serif": ["Times New Roman", "Latin Modern Roman", "Times", "DejaVu Serif"],
-    "font.size": 11,
-    "axes.labelsize": 10,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "legend.fontsize": 10,
+    "font.size": 12,
+    "axes.labelsize": 12,
+    "xtick.labelsize": 12,
+    "ytick.labelsize": 12,
+    "legend.fontsize": 14,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 })
@@ -95,9 +95,9 @@ pivoted = df_cri.pivot_table(index=['Dataset', 'compression_tool'], columns='Mod
 pivoted['CRI'] = (pivoted['TDT'] - pivoted['standard']) / pivoted['standard'] * 100
 cri_per_tool = pivoted.reset_index().groupby('compression_tool')['CRI'].apply(list)
 
-fig, ax = plt.subplots(figsize=(6.8, 3))
+fig, ax = plt.subplots(figsize=(6.8, 2))
 for i, (tool, values) in enumerate(cri_per_tool.items(), start=1):
-    ax.boxplot([values], positions=[i], widths=0.6, patch_artist=True,
+    ax.boxplot([values], positions=[i], widths=0.36, patch_artist=True,
                boxprops=dict(facecolor=tool_colors.get(tool, 'lightgray'), color='black'),
                medianprops=dict(color='black'),
                whiskerprops=dict(color='black'),
@@ -179,7 +179,7 @@ for tool in tool_order:
 fig, ax = plt.subplots(figsize=(6.8, 3))
 
 for pos, vals, color in zip(positions, data, colors):
-    ax.boxplot([vals], positions=[pos], widths=0.4, patch_artist=True,
+    ax.boxplot([vals], positions=[pos], widths=0.3, patch_artist=True,
                boxprops=dict(facecolor=color, color='black'),
                medianprops=dict(color='black'),
                whiskerprops=dict(color='black'),
@@ -189,19 +189,21 @@ for pos, vals, color in zip(positions, data, colors):
 
 # Set x-axis
 ax.set_xticks(positions)
-ax.set_xticklabels(labels, rotation=45, ha='right')
+ax.set_xticklabels(labels, rotation=25, ha='right')
+ax.tick_params(axis='x', pad=0)
+
 
 # Axis labels and style
 ax.set_ylabel("Compression Ratio", labelpad=6)
 ax.spines['top'].set_visible(False)
 ax.spines['right'].set_visible(False)
-ax.set_ylim(0, 4)  # crop y-axis range for better visibility
+ax.set_ylim(0.85, 3)  # crop y-axis range for better visibility
 #ax.grid(axis='y')
 
 fig.tight_layout(pad=0.5)
 
 # Save
-fig.savefig("/home/jamalids/Documents/Sep 6/gpu-f/CRI_boxplot_TDT_standard.pdf", format='pdf', bbox_inches='tight')
+fig.savefig("/home/jamalids/Documents/Sep 6/gpu-f/CRI_boxplot_TDT_gpu1.pdf", format='pdf', bbox_inches='tight')
 fig.savefig("/home/jamalids/Documents/Sep 6/gpu-f/CRI_boxplot_TDT_standard.png", dpi=300, bbox_inches='tight')
 plt.close(fig)
 

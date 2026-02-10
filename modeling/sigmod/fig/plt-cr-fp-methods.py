@@ -1270,8 +1270,11 @@ P_LO, P_HI = 5, 95
 
 # ========= Paths (EDIT THESE) =========
 PATH_COMB = Path("/home/jamalids/Documents/Sep 6/combine-all-fp.csv")   # wide: 'dataset' + FP cols
-PATH_ALP  = Path("/home/jamalids/Documents/Sep 6/alp_all.csv")         # optional
-PATH_FPZIP = Path("/home/jamalids/Documents/Sep 6/fpzip_all.csv")      # optional
+# PATH_ALP  = Path("/home/jamalids/Documents/Sep 6/alp_all.csv")         # optional
+# PATH_FPZIP = Path("/home/jamalids/Documents/Sep 6/fpzip_all.csv")      # optional
+PATH_ALP  = Path("")         # optional
+PATH_FPZIP = Path("")      # optional
+
 
 COMPRESSOR_CSVS = {
     "Zstd":   Path("/home/jamalids/Documents/Sep 6/all/zstd.csv"),

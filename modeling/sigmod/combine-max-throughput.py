@@ -12,8 +12,8 @@ import re
 # ------------------------------------
 # 1) Load & concatenate all CSV files
 # ------------------------------------
-directories = ['/home/jamalids/Documents/Sep 6/zstd/all-dataset-zstd/all-dataset-zstd']
-# directories = ['/home/jamalids/Documents/all-dataset-zstd-avx12']
+#directories = ['/home/jamalids/Documents/Sep 6/zstd/all-dataset-zstd/all-dataset-zstd']
+directories = ['/home/jamalids/Documents/all-dataset-zstd-avx-I']
 dataframes = []
 
 for directory_path in directories:

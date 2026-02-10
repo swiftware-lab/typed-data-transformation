@@ -34,7 +34,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # Load the CSV
-df = pd.read_csv('/home/jamalids/Downloads/all1.csv')
+df = pd.read_csv('//home/jamalids/Documents/Sep 6/all1.csv')
 
 # --- Split into float32 and float64 datasets ---------------------------
 # Here I just check if the dataset name contains 'f32' or 'f64'
@@ -69,7 +69,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # Load CSV
-df = pd.read_csv('/home/jamalids/Downloads/all1.csv')
+df = pd.read_csv('/home/jamalids/Documents/Sep 6/all1.csv')
 
 # Split into f32 and f64 based on Dataset name
 df_f32 = df[df['Dataset'].str.contains('f32', na=False)]
@@ -103,7 +103,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # Load your data (all datasets mixed: f32 + f64)
-df = pd.read_csv('/home/jamalids/Downloads/all1.csv')
+df = pd.read_csv('/home/jamalids/Documents/Sep 6/all1.csv')
 
 # Count frequency of each configuration over ALL datasets
 freq = df['ConvertedClusterConfig'].value_counts()
@@ -126,7 +126,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # Load your data
-df = pd.read_csv('/home/jamalids/Downloads/all1.csv')
+df = pd.read_csv('/home/jamalids/Documents/Sep 6/all1.csv')
 
 # Frequency of each configuration over ALL datasets
 freq = df['ConvertedClusterConfig'].value_counts()

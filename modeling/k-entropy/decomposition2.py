@@ -19,99 +19,101 @@ from modeling.compression_tools import (
  # Example compConfigMap
 # -------------------------------------------------------------------------
 compConfigMap = {
-    "acs_wht_f32": [[[1, 2], [3], [4]]],
-    "g24_78_usb2_f32": [[[1, 2, 3], [4]]],
-    "jw_mirimage_f32": [[[1, 2, 3], [4]]],
-    "spitzer_irac_f32": [[[1, 2], [3], [4]]],
-    "turbulence_f32": [[[1, 2], [3], [4]],[[1, 2,3], [4]]],
-    "wave_f32": [[[1, 2], [3], [4]],[[1, 2,3], [4]]],
-    "hdr_night_f32": [
-        [[1, 4], [2], [3]],
-
-    ],
-    "ts_gas_f32": [[[1],[ 2,3], [4]],[[1,4],[ 2],[3]] ],
-    "solar_wind_f32": [[[1], [2, 3], [4]]],
-    "tpch_lineitem_f32": [
-        [[1, 2, 3], [4]],
-
-    ],
-    "tpcds_web_f32": [
-        [[1, 2, 3], [4]],
-
-    ],
-    "tpcds_store_f32": [
-        [[1, 2, 3], [4]],
-
-    ],
-    "tpcds_catalog_f32": [
-        [[1, 2, 3], [4]],
-
-    ],
-    "citytemp_f32": [
-        [[1, 4], [2, 3]],
-
-    ],
-    "hst_wfc3_ir_f32": [
-        [[1, 2], [3], [4]],
-
-    ],
-    "hst_wfc3_uvis_f32": [
-        [[1, 2], [3], [4]],
-
-    ],
-    "rsim_f32": [
-        [[1, 2],[ 3], [4]],
-
-    ],
-    "astro_mhd_f64": [
-        [[1, 2, 3, 4, 5, 6], [7], [8]],
-
-    ],
-    "astro_pt_f64": [
-        [[1, 2, 3, 4, 5, 6], [7], [8]],
-
-    ],
-    "jane_street_f64": [
-        [[1, 2, 3, 4, 5, 6], [7], [8]],
-
-    ],
-    "msg_bt_f64": [
-        [[1, 2, 3, 4, 5], [6], [7], [8]],
-
-    ],
-    "num_brain_f64": [
-        [[3, 2, 4, 5, 1, 6], [7], [8]],
-
-    ],
-    "num_control_f64": [
-        [[1, 2, 3, 4, 5, 6], [7], [8]],
-
-    ],
-    "nyc_taxi2015_f64": [
-        [[7, 4, 6], [5], [3, 2, 1, 8]],
-
-    ],
-    "phone_gyro_f64": [
-        [[4, 6], [8], [3, 2, 1, 7], [5]],
-
-    ],
-    "tpch_order_f64": [
-        [[1, 2, 3, 4], [7], [6, 5], [8]],
-
-    ],
-    "tpcxbb_store_f64": [
-        [[4, 2, 3], [1], [5], [7], [6], [8]],
-
-    ],
-    "tpcxbb_web_f64": [
-        [[4, 2, 3], [1], [5], [7], [6], [8]],
-
-    ],
-    "wesad_chest_f64": [
-        [[7, 5, 6], [8, 4, 1, 3, 2]],
-
-    ],
-    "default": [[[1], [2], [3], [4]]],
+    "acs_wht_f32": [[[1, 2], [3], [4]],[[1, 2], [4], [3]],[[3], [1,2], [4]],[[4], [1,2], [3]],[[3], [4],[1, 2]],[[4], [3],[1, 2]]],
+    "rsim_f32": [[[1, 2], [3], [4]],[[1, 2], [4], [3]],[[3], [1,2], [4]],[[4], [1,2], [3]],[[3], [4],[1, 2]],[[4], [3],[1, 2]]],
+   #"hst_wfc3_ir_f32":  [[[1, 2], [3], [4]],[[1, 2], [4], [3]],[[3], [1,2], [4]],[[4], [1,2], [3]],[[3], [4],[1, 2]],[[4], [3],[1, 2]]],
+    # "g24_78_usb2_f32": [[[1, 2, 3], [4]]],
+    # "jw_mirimage_f32": [[[1, 2, 3], [4]]],
+    # "spitzer_irac_f32": [[[1, 2], [3], [4]]],
+    # "turbulence_f32": [[[1, 2], [3], [4]],[[1, 2,3], [4]]],
+    # "wave_f32": [[[1, 2], [3], [4]],[[1, 2,3], [4]]],
+    # "hdr_night_f32": [
+    #     [[1, 4], [2], [3]],
+    #
+    # ],
+    # "ts_gas_f32": [[[1],[ 2,3], [4]],[[1,4],[ 2],[3]] ],
+    # "solar_wind_f32": [[[1], [2, 3], [4]]],
+    # "tpch_lineitem_f32": [
+    #     [[1, 2, 3], [4]],
+    #
+    # ],
+    # "tpcds_web_f32": [
+    #     [[1, 2, 3], [4]],
+    #
+    # ],
+    # "tpcds_store_f32": [
+    #     [[1, 2, 3], [4]],
+    #
+    # ],
+    # "tpcds_catalog_f32": [
+    #     [[1, 2, 3], [4]],
+    #
+    # ],
+    # "citytemp_f32": [
+    #     [[1, 4], [2, 3]],
+    #
+    # ],
+    # "hst_wfc3_ir_f32": [
+    #     [[1, 2], [3], [4]],
+    #
+    # ],
+    # "hst_wfc3_uvis_f32": [
+    #     [[1, 2], [3], [4]],
+    #
+    # ],
+    # "rsim_f32": [
+    #     [[1, 2],[ 3], [4]],
+    #
+    # ],
+    # "astro_mhd_f64": [
+    #     [[1, 2, 3, 4, 5, 6], [7], [8]],
+    #
+    # ],
+    # "astro_pt_f64": [
+    #     [[1, 2, 3, 4, 5, 6], [7], [8]],
+    #
+    # ],
+    # "jane_street_f64": [
+    #     [[1, 2, 3, 4, 5, 6], [7], [8]],
+    #
+    # ],
+    # "msg_bt_f64": [
+    #     [[1, 2, 3, 4, 5], [6], [7], [8]],
+    #
+    # ],
+    # "num_brain_f64": [
+    #     [[3, 2, 4, 5, 1, 6], [7], [8]],
+    #
+    # ],
+    # "num_control_f64": [
+    #     [[1, 2, 3, 4, 5, 6], [7], [8]],
+    #
+    # ],
+    # "nyc_taxi2015_f64": [
+    #     [[7, 4, 6], [5], [3, 2, 1, 8]],
+    #
+    # ],
+    # "phone_gyro_f64": [
+    #     [[4, 6], [8], [3, 2, 1, 7], [5]],
+    #
+    # ],
+    # "tpch_order_f64": [
+    #     [[1, 2, 3, 4], [7], [6, 5], [8]],
+    #
+    # ],
+    # "tpcxbb_store_f64": [
+    #     [[4, 2, 3], [1], [5], [7], [6], [8]],
+    #
+    # ],
+    # "tpcxbb_web_f64": [
+    #     [[4, 2, 3], [1], [5], [7], [6], [8]],
+    #
+    # ],
+    # "wesad_chest_f64": [
+    #     [[7, 5, 6], [8, 4, 1, 3, 2]],
+    #
+    # ],
+    # "default": [[[1], [2], [3], [4]]],
 }
 
 # --------------------------------------------------------------------
@@ -414,12 +416,12 @@ def main():
         # ---------------------------------------------------------------
         comp_tool_dict = {
            'zstd': zstd_comp,
-           'snappy': snappy_comp,
-           'blosc': blosc_comp,
-           'bz2': bz2_comp,
-           #'huffman_compress': huffman_compress,
-           'fastlz': fastlz_compress,
-           #'rle': rle_compress,
+           # 'snappy': snappy_comp,
+           # 'blosc': blosc_comp,
+           # 'bz2': bz2_comp,
+           # #'huffman_compress': huffman_compress,
+           # 'fastlz': fastlz_compress,
+           # #'rle': rle_compress,
         }
 
         # ---------------------------------------------------------------
@@ -434,7 +436,7 @@ def main():
                 comp_tool_dict=comp_tool_dict,
                 given_decomp=converted_decomps,  # Our custom decomposition
                 contig_order=contig_order,
-                out_log_dir='logs'
+                out_log_dir='/home/jamalids/Documents/logs'
             )
             print(f"Done: wrote stats in logs/{dataset_name}_decomposition_stats.csv")
         else:
@@ -452,7 +454,7 @@ def main():
                     chuck_no=i,
                     given_decomp=converted_decomps,
                     contig_order=contig_order,
-                    out_log_dir=''  # or 'logs' if you want partial logs each iteration
+                    out_log_dir='/home/jamalids/Documents/logs'  # or 'logs' if you want partial logs each iteration
                 )
                 stats_array.extend(block_stats)
 

@@ -188,12 +188,12 @@ mpl.rcParams.update({
     "text.usetex": False,
     "font.family": "serif",
     "font.serif": ["Times New Roman", "Times", "Latin Modern Roman", "DejaVu Serif"],
-    "font.size": 10,
-    "axes.labelsize": 10,
-    "axes.titlesize": 10,
-    "xtick.labelsize": 9,
-    "ytick.labelsize": 9,
-    "legend.fontsize": 9,
+    "font.size": 20,
+    "axes.labelsize": 18,
+    "axes.titlesize": 18,
+    "xtick.labelsize": 18,
+    "ytick.labelsize": 18,
+    "legend.fontsize": 18,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
     "axes.spines.top": False,
@@ -238,7 +238,7 @@ def make_long(sub_df: pd.DataFrame, suffix: str) -> pd.DataFrame:
     return long_df[["tool", "GBps"]].reset_index(drop=True)
 
 # ───────────────── Canonicalize + filter to 4 tools ─────────────────
-ORDERED_TOOLS = ["ALP", "Zstd", "TDT+zstd", "FPZIP"]
+ORDERED_TOOLS = [ "Zstd", "TDT+zstd", "FPZIP"]
 
 def _canonical_display(name: str) -> str | None:
     """Map many possible column/tool variants to our 4 canonical display names."""
@@ -312,10 +312,10 @@ def boxplot_from_long(long_df: pd.DataFrame, title: str, out_png: Path, out_pdf:
 
     if log_scale:
         ax.set_yscale("log")
-        ax.set_ylabel(f"{y_label_base} (GB/s)")
+        ax.set_ylabel(f"{y_label_base}")
         ax.yaxis.set_minor_locator(mpl.ticker.LogLocator(subs=(1.0,), numticks=12))
     else:
-        ax.set_ylabel(f"{y_label_base} (GB/s)")
+        ax.set_ylabel(f"{y_label_base}")
         flat = pd.Series([v for lst in data for v in lst], dtype=float)
         flat = flat[np.isfinite(flat)]
         if not flat.empty:
@@ -358,11 +358,11 @@ both.to_csv(both_csv, index=False)
 # ───────────────── Render ─────────────────
 boxplot_from_long(
     comp_long, "", comp_png, comp_pdf,
-    log_scale=LOG_SCALE, y_label_base="Compression throughput"
+    log_scale=LOG_SCALE, y_label_base="CT"
 )
 boxplot_from_long(
     decomp_long, "", decomp_png, decomp_pdf,
-    log_scale=LOG_SCALE, y_label_base="Decompression throughput"
+    log_scale=LOG_SCALE, y_label_base="DT"
 )
 
 # ───────────────── Summary ─────────────────

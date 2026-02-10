@@ -1253,11 +1253,16 @@ if "compression_tool" not in df.columns or "RunType" not in df.columns:
     raise SystemExit("Expected columns 'compression_tool' and 'RunType' not found.")
 
 # ─────────────── Restrict tools (include ALP/ELF/CHIMP) ─────────────────
+# ─────────────── Restrict tools (include FPZIP instead of ALP) ───────────
 allowed = {
     "zstd", "bzip", "zlib", "snappy",
     "nvcomp::gdeflate", "nvcomp::zstd",
-    "alp", "elf", "chimp",
+    "fpzip", "elf", "chimp",   # <-- alp -> fpzip
 }
+
+# ───────────── Label by RunType (no 'tdt+' for fpzip/elf/chimp) ──────────
+square_only = {"fpzip", "elf", "chimp"}  # <-- alp -> fpzip
+
 tool_norm = df["compression_tool"].astype(str).str.strip().str.lower()
 df = df[tool_norm.isin(allowed)].copy()
 df["compression_tool"] = tool_norm  # normalize for downstream
@@ -1265,14 +1270,25 @@ df["compression_tool"] = tool_norm  # normalize for downstream
 # ───────────── Label by RunType (no 'tdt+' for alp/elf/chimp) ───────────
 square_only = {"alp", "elf", "chimp"}  # show as standard-only (squares)
 
-def make_label(row):
+def make_label1(row):
     base = str(row["compression_tool"]).strip().lower()
     rt   = str(row["RunType"]).strip().lower()
     if base in square_only:
         return base
     return f"tdt+{base}" if "tdt" in rt else base
+# ───────────── Label by RunType (no 'TDT+' for fpzip/elf/chimp) ──────────
+square_only = {"fpzip", "elf", "chimp"}
+
+def make_label(row):
+    base = str(row["compression_tool"]).strip().lower()
+    rt   = str(row["RunType"]).strip().lower()
+    if base in square_only:
+        return base
+    return f"TDT+{base}" if "tdt" in rt else base
 
 df["compression_tool_label"] = df.apply(make_label, axis=1)
+
+
 
 # ───────────────────────── Positive numeric helper ──────────────────────
 def pos(x):
@@ -1308,14 +1324,15 @@ agg = (
 # ─────────────────────────────── Ordering ───────────────────────────────
 # labels are lowercase
 order = [
-    "zstd","tdt+zstd",
-    "bzip","tdt+bzip",
-    "zlib","tdt+zlib",
-    "snappy","tdt+snappy",
-    "nvcomp::gdeflate","tdt+nvcomp::gdeflate",
-    "nvcomp::zstd","tdt+nvcomp::zstd",
-    "alp", "elf", "chimp",
+    "zstd","TDT+zstd",
+    "bzip","TDT+bzip",
+    "zlib","TDT+zlib",
+    "snappy","TDT+snappy",
+    "nvcomp::gdeflate","TDT+nvcomp::gdeflate",
+    "nvcomp::zstd","TDT+nvcomp::zstd",
+    "fpzip", "elf", "chimp",
 ]
+
 present = [k for k in order if k in agg.index]
 extras  = [k for k in agg.index if k not in present]
 agg = agg.loc[present + sorted(extras, key=str.lower)]
@@ -1367,11 +1384,16 @@ for tool, col in tool_colors.items():
     final_palette[f'{tool} (TDT)'] = col
 
 def label_to_palette_key(lbl: str):
-    if lbl.startswith("tdt+"):
+    lbl = str(lbl)
+    if lbl.startswith("TDT+"):
         base = lbl.split("+", 1)[1]
         return f"{base} (TDT)"
     else:
         return f"{lbl} (standard)"
+
+def label_to_marker(lbl: str) -> str:
+    return 's' if lbl.strip().lower() in {"fpzip", "elf", "chimp"} else 'o'
+
 
 series_colors = {lbl: final_palette.get(label_to_palette_key(lbl), "#333333") for lbl in agg.index}
 
@@ -1397,7 +1419,7 @@ rows = {label: r for label, r in agg.iterrows()}
 pair_bases = ["zstd", "bzip", "zlib", "snappy", "nvcomp::gdeflate", "nvcomp::zstd"]
 for b in pair_bases:
     std_lbl = b
-    tdt_lbl = f"tdt+{b}"
+    tdt_lbl = f"TDT+{b}"
     if std_lbl in rows and tdt_lbl in rows:
         x1, y1 = float(rows[std_lbl]["CT_gmean"]), float(rows[std_lbl]["CR_gmean"])
         x2, y2 = float(rows[tdt_lbl]["CT_gmean"]), float(rows[tdt_lbl]["CR_gmean"])
@@ -1433,21 +1455,25 @@ for h, l in zip(handles, labels):
 label_to_handle = dict(zip(L_raw, H_raw))
 legend_order = [lbl for lbl in order if lbl in label_to_handle] + [lbl for lbl in L_raw if lbl not in order]
 H = [label_to_handle[lbl] for lbl in legend_order]
-L = ["ALP" if (lbl == "alp") else lbl for lbl in legend_order]
+L = ["fpzip" if (lbl == "fpzip") else lbl for lbl in legend_order]
 
 leg = ax.legend(
     H, L,
     loc="lower right",
-    bbox_to_anchor=(0.60, 0.02),
-    ncol=min(len(L), 2),
+    # bbox_to_anchor=(0.60, 0.02),
+    bbox_to_anchor=(0.34, -0.02),
+    ncol=min(len(L),1),
     frameon=True,
-    fontsize=11,
-    handlelength=1.2,
+    fontsize=9.4,
+    handlelength=0.5,
     handletextpad=0.6,
-    columnspacing=0.9,
+    columnspacing=0.8,
     borderaxespad=0.4,
 )
-leg.get_frame().set_alpha(0.92)
+# leg.get_frame().set_alpha(0.92)
+# leg.get_frame().set_linewidth(0.6)
+leg.get_frame().set_facecolor("none")
+leg.get_frame().set_alpha(0.0)
 leg.get_frame().set_linewidth(0.6)
 
 # ─────────────── Annotations: show DT near each point (angled) ──────────

@@ -231,7 +231,7 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
 
 
 def main():
-    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final"
+    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/openzl-test"
     m = 8
     chunk_size = -1
     contig_order = False

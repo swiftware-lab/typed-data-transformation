@@ -1,4 +1,3 @@
-
 import sys
 import os
 import numpy as np
@@ -149,6 +148,63 @@ class _OpenZLNumericOnly:
         return cctx.compress([zl.Input(zl.Type.Numeric, x)])
 
 
+class _OpenZLSerialToStruct:
+    """Serial -> struct(k) -> Compress"""
+    def __init__(self, k: int):
+        if not _HAS_OPENZL:
+            raise RuntimeError("OpenZL not available")
+        if k < 1:
+            raise ValueError("struct size must be >= 1")
+        self.k = k
+        self._comp = zl.Compressor()
+        graph = zl.nodes.ConvertSerialToStruct(struct_size_bytes=k)(
+            self._comp,
+            zl.graphs.Compress(),
+        )
+        self._comp.select_starting_graph(graph)
+
+    def __call__(self, np_bytes: np.ndarray) -> bytes:
+        if not isinstance(np_bytes, np.ndarray):
+            raise TypeError("OpenZL expects a NumPy array")
+        if np_bytes.dtype not in (np.byte, np.int8, np.uint8):
+            raise TypeError("OpenZL expects dtype byte/int8/uint8")
+        b = np_bytes.tobytes(order="C")
+        cctx = zl.CCtx()
+        cctx.ref_compressor(self._comp)
+        cctx.set_parameter(zl.CParam.FormatVersion, zl.MAX_FORMAT_VERSION)
+        return cctx.compress([zl.Input(zl.Type.Serial, b)])
+
+
+class _OpenZLPackedStruct:
+    """
+    Pack all decomposed groups back into ONE record per element (total K bytes),
+    then interpret the stream as struct(K).
+    """
+    def __init__(self, K: int):
+        if not _HAS_OPENZL:
+            raise RuntimeError("OpenZL not available")
+        if K < 1:
+            raise ValueError("K must be >= 1")
+        self.K = K
+        self._comp = zl.Compressor()
+        graph = zl.nodes.ConvertSerialToStruct(struct_size_bytes=K)(
+            self._comp,
+            zl.graphs.Compress(),
+        )
+        self._comp.select_starting_graph(graph)
+
+    def __call__(self, np_bytes: np.ndarray) -> bytes:
+        if not isinstance(np_bytes, np.ndarray):
+            raise TypeError("OpenZL expects a NumPy array")
+        if np_bytes.dtype not in (np.byte, np.int8, np.uint8):
+            raise TypeError("OpenZL expects dtype byte/int8/uint8")
+        b = np_bytes.tobytes(order="C")
+        cctx = zl.CCtx()
+        cctx.ref_compressor(self._comp)
+        cctx.set_parameter(zl.CParam.FormatVersion, zl.MAX_FORMAT_VERSION)
+        return cctx.compress([zl.Input(zl.Type.Serial, b)])
+
+
 # -------------------------------------------------------------------------
 compConfigMap = {
     "acs_wht_f32": [[[1, 2], [3], [4]]],
@@ -259,8 +315,24 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
     for i in range(m):
         comps[i] = data_set_bytes[i:len_bytes:m]
 
-    # get a byte-level fallback tool for numeric-only decomposed paths
     numeric_fallback = comp_tool_dict.get("openzl_serial", None)
+
+    # caches
+    struct_cache = {}          # group_len -> Serial->Struct(group_len)->Compress
+    packed_struct_cache = {}   # K -> Packed struct(K)
+
+    def get_struct_tool(group_len: int):
+        if group_len not in struct_cache:
+            struct_cache[group_len] = _OpenZLSerialToStruct(group_len)
+        return struct_cache[group_len]
+
+    def get_packed_struct_tool(K: int):
+        if K not in packed_struct_cache:
+            packed_struct_cache[K] = _OpenZLPackedStruct(K)
+        return packed_struct_cache[K]
+
+    def ratio(orig, comp):
+        return float('inf') if comp == 0 else orig / comp
 
     stat_array = []
     for idx, decomp in enumerate(all_4):
@@ -274,36 +346,74 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
         }
 
         comp_list = []
+        group_lens = []
         for group_tuple in decomp:
             group_len = len(group_tuple)
+            group_lens.append(group_len)
             cur_comp_data = np.zeros((group_len, len(data_set)), dtype=type_byte)
             for idx2, byte_idx in enumerate(group_tuple):
                 cur_comp_data[idx2] = comps[byte_idx]
             comp_list.append(cur_comp_data)
 
+        # makes "struct" visible in CSV
+        stats["struct_groups_schema"] = "[" + ",".join([f"struct{gl}" for gl in group_lens]) + "]"
+        stats["packed_struct_schema"] = "[" + ",".join([f"field{gl}B" for gl in group_lens]) + f"] -> struct{sum(group_lens)}"
+
+        # -----------------------------
+        # existing tools (unchanged)
+        # -----------------------------
         for comp_name, comp_tool in comp_tool_dict.items():
-            # STANDARD
             if comp_name == "openzl_numeric_only":
                 full_comp_size = compress_data_numeric([data_set], comp_tool)
             else:
                 _, full_comp_size = compress_data([data_set], comp_tool)
 
-            # DECOMPOSED: numeric-only cannot run on bytes; use fallback
             if comp_name == "openzl_numeric_only":
                 if numeric_fallback is None:
                     raise RuntimeError("openzl_numeric_only needs openzl_serial as fallback for decomposed chunks")
-                _, decomp_compressed_size_col = compress_data(comp_list, numeric_fallback, order='F')
-                _, decomp_compressed_size_row = compress_data(comp_list, numeric_fallback, order='C')
+                _, decomp_col = compress_data(comp_list, numeric_fallback, order='F')
+                _, decomp_row = compress_data(comp_list, numeric_fallback, order='C')
             else:
-                _, decomp_compressed_size_col = compress_data(comp_list, comp_tool, order='F')
-                _, decomp_compressed_size_row = compress_data(comp_list, comp_tool, order='C')
-
-            def ratio(orig, comp):
-                return float('inf') if comp == 0 else orig / comp
+                _, decomp_col = compress_data(comp_list, comp_tool, order='F')
+                _, decomp_row = compress_data(comp_list, comp_tool, order='C')
 
             stats[f'standard {comp_name} ratio'] = ratio(len_bytes, full_comp_size)
-            stats[f'decomposed {comp_name} col-order ratio'] = ratio(len_bytes, decomp_compressed_size_col)
-            stats[f'decomposed {comp_name} row-order ratio'] = ratio(len_bytes, decomp_compressed_size_row)
+            stats[f'decomposed {comp_name} col-order ratio'] = ratio(len_bytes, decomp_col)
+            stats[f'decomposed {comp_name} row-order ratio'] = ratio(len_bytes, decomp_row)
+
+        # -----------------------------
+        # option 1 (previous): per-group struct(k), sum sizes
+        # -----------------------------
+        struct_sum_col = 0
+        struct_sum_row = 0
+        for chunk in comp_list:
+            gl = int(chunk.shape[0])
+            tool = get_struct_tool(gl)
+            _, s_col = compress_data([chunk], tool, order='F')
+            _, s_row = compress_data([chunk], tool, order='C')
+            struct_sum_col += s_col
+            struct_sum_row += s_row
+
+        stats["decomposed openzl_struct_groups col-order ratio"] = ratio(len_bytes, struct_sum_col)
+        stats["decomposed openzl_struct_groups row-order ratio"] = ratio(len_bytes, struct_sum_row)
+
+        # -----------------------------
+        # option 2 (new): pack into ONE struct(K)
+        # -----------------------------
+        K = int(sum(group_lens))
+        packed = np.zeros((K, len(data_set)), dtype=type_byte)
+        off = 0
+        for chunk in comp_list:
+            gl = int(chunk.shape[0])
+            packed[off:off + gl, :] = chunk
+            off += gl
+
+        packed_tool = get_packed_struct_tool(K)
+        _, packed_col = compress_data([packed], packed_tool, order="F")  # record-major, meaningful
+        _, packed_row = compress_data([packed], packed_tool, order="C")  # valid, but byte-plane
+
+        stats["decomposed openzl_struct_packed col-order ratio"] = ratio(len_bytes, packed_col)
+        stats["decomposed openzl_struct_packed row-order ratio"] = ratio(len_bytes, packed_row)
 
         stat_array.append(stats)
 
@@ -315,9 +425,9 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
 
 
 def main():
-    #dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/openzl-test"
-    dataset_folder ="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final"
-    m = 8
+    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/openzl-test"
+    #dataset_folder ="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final"
+    m = 4
     chunk_size = -1
     contig_order = False
 
@@ -365,7 +475,7 @@ def main():
             comp_tool_dict["openzl_numeric_only"] = _OpenZLNumericOnly()
         else:
             print("[WARN] OpenZL not available; skipping OpenZL")
-            continue
+            return
 
         if chunk_size == -1:
             _ = test_decomposition(
@@ -375,9 +485,9 @@ def main():
                 comp_tool_dict=comp_tool_dict,
                 given_decomp=converted_decomps,
                 contig_order=contig_order,
-                out_log_dir='/home/jamalids/Documents/1'
+                out_log_dir='/home/jamalids/Documents/2'
             )
-            print(f"Done: wrote stats in /home/jamalids/Documents/1/{dataset_name}_decomposition_stats.csv")
+            print(f"Done: wrote stats in /home/jamalids/Documents/2/{dataset_name}_decomposition_stats.csv")
         else:
             raise NotImplementedError("chunk_size path not updated in this snippet")
 

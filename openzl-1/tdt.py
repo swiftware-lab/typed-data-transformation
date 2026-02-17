@@ -398,7 +398,7 @@ def test_decomposition(data_set, dataset_name, comp_tool_dict={}, given_decomp=N
         stats["decomposed openzl_struct_groups row-order ratio"] = ratio(len_bytes, struct_sum_row)
 
         # -----------------------------
-        # option 2 (new): pack into ONE struct(K)
+        # option 2 : pack into ONE struct(K)
         # -----------------------------
         K = int(sum(group_lens))
         packed = np.zeros((K, len(data_set)), dtype=type_byte)

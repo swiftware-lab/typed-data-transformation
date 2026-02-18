@@ -387,9 +387,9 @@ compConfigMap = {
     "ts_gas_f32": [[[1], [2, 3], [4]], [[1, 4], [2], [3]]],
     "solar_wind_f32": [[[1], [2, 3], [4]]],
     "tpch_lineitem_f32": [[[1, 2, 3], [4]]],
-    "tpcds_web_f32": [[[1, 2, 3], [4]]],
-    "tpcds_store_f32": [[[1, 2, 3], [4]]],
-    "tpcds_catalog_f32": [[[1, 2, 3], [4]]],
+    "tpcds_web_f32": [[[4],[1, 2, 3]]],
+    "tpcds_store_f32": [[[1, 2, 3], [4]],[[4],[1, 2, 3]]],
+    "tpcds_catalog_f32": [[[1, 2, 3], [4]],[[4],[1, 2, 3]]],
     "citytemp_f32": [[[1, 2], [3], [4]]],
     "hst_wfc3_ir_f32": [[[1, 2], [3], [4]]],
     "hst_wfc3_uvis_f32": [[[1, 2], [3], [4]]],
@@ -619,8 +619,8 @@ def test_decomposition(
 
 
 def main():
-    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/openzl-test"
-    m = 4
+    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/64/r1/rr"
+    m = 8
     contig_order = False
 
     if not os.path.isdir(dataset_folder):

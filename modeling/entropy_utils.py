@@ -1,3 +1,4 @@
+import random
 
 import numpy as np
 import math
@@ -12,6 +13,7 @@ import json
 from enum import Enum
 
 from entropy_analysis import calculate_kth_order_entropy_paper
+
 
 
 class CompressionTool(Enum):
@@ -233,6 +235,15 @@ def compute_entropy(stream):
     return entropy
 
 
+def get_best_based_relative_entropy(dict_stats):
+    """
+    merge the components based on the relative entropy matrix
+    return the best combination
+    """
+    clustering = [[1], [2], [3], [4]]
+    # while there are still entry smaller than 0.5
+
+
 def get_compression_ratio_stats(components, merging_indices, original_dataset=None):
     """
     Calculate the compression ratio after merging components.
@@ -335,6 +346,10 @@ def all_possible_merging(comp_array, ds_name, original_dataset=None):
             else:
                 # print(f"Cluster {cluster} not found in joint_entropy_dict")
                 pass
+        relative_entropy_sum = 0
+        for i in range(len(comb)):
+            for j in range(i + 1, len(comb)):
+                relative_entropy_sum += rel_ent_combined[i][j]
 
         dicts_or_stat_item["joint entropy"] = joint_entropy_sum
         dicts_or_stat_item["mmi"] = mmi_sum
@@ -345,9 +360,8 @@ def all_possible_merging(comp_array, ds_name, original_dataset=None):
         dicts_or_stat_item["entropy"], dicts_or_stat_item["cross entropy"], dicts_or_stat_item["relative entropy"] = entropy_combined, cross_ent_combined, rel_ent_combined
         dicts_or_stat_item["k2 entropy"] = k2_entropy_combined
         dicts_or_stat_item["k2 entropy reorder"] = k2_entropy_reorder
+        dicts_or_stat_item["relative entropy sum"] = relative_entropy_sum
         stat_dict.append(dicts_or_stat_item)
-
-
     return stat_dict, interaction_info, joint_entropy_dict, conditional_entropies
 
 
@@ -448,6 +462,13 @@ def process_dictionary(dicts_or_stat, interaction_info, joint_entropy_dict, cond
     CR_reordered = stat_dict_df["reordered cr"]
     CR_decomp = stat_dict_df["decomposed cr"]
     joint_entropy = stat_dict_df["joint entropy"]
+    relative_entropy = stat_dict_df["relative entropy"]
+    relative_entropy_sum = stat_dict_df["relative entropy sum"]
+    # print(relative_entropy)
+    # for i in range(len(relative_entropy)):
+    #     print(f"Relative Entropy for combination \n {stat_dict_df['clustering'][i]} with CR {stat_dict_df['decomposed cr'][i]} :\n {relative_entropy[i]}")
+    #     #print(f"Relative Entropy for combination \n {stat_dict_df['clustering'][i]} with CR {stat_dict_df['decomposed cr'][i]} :\n {relative_entropy_sum[i]}")
+    #print(relative_entropy_sum)
     mmi = stat_dict_df["mmi"]
 
     comp_Tool = stat_dict_df["tool"][0]
@@ -516,7 +537,77 @@ def get_best_compression_clustering(stat_dict):
         if item["decomposed cr"] > best_cr:
             best_cr = item["decomposed cr"]
             best_clustering = item
+    print("Best with CR: ", best_cr)
     return best_clustering
+
+
+def get_k_random_permutations(elements, k):
+    """
+    Generates k unique random permutations of the given elements.
+
+    Args:
+        elements: A list or any sequence of items to permute.
+        k: The number of unique random permutations to generate.
+
+    Returns:
+        A list of k unique random permutations (each as a tuple).
+    """
+    if k < 0:
+        raise ValueError("k must be a non-negative integer.")
+    if not isinstance(elements, list):
+        elements = list(elements) # Ensure we have a mutable list to shuffle
+
+    n = len(elements)
+    if k > 0 and n == 0:
+        return [] # No permutations for empty list
+
+    # Maximum possible permutations is n!
+    import math
+    max_permutations = math.factorial(n)
+    if k > max_permutations:
+        print(f"Warning: k ({k}) is greater than the total number of permutations ({max_permutations}). "
+              f"Will return all {max_permutations} unique permutations.")
+        k = max_permutations
+
+    unique_permutations = set()
+    while len(unique_permutations) < k:
+        shuffled_elements = list(elements) # Create a copy to shuffle
+        random.shuffle(shuffled_elements)
+        unique_permutations.add(tuple(shuffled_elements)) # Add as tuple for set uniqueness
+
+    return list(unique_permutations)
+
+
+def partition_reorder(ds1, part_size, sampling = 100):
+    ## partition the dataset into parts of size part_size
+    partitins_list = []
+    if len(ds1) < part_size:
+        partitins_list = [ds1]
+    partitins_list = [ds1[i:i + part_size] for i in range(0, len(ds1), part_size)]
+    # reorder the partitions
+    part_no = len(partitins_list)
+    size_all = math.factorial(part_no)
+    if sampling > 0:
+        # get k random permutations of the partitions
+        all_combinations = get_k_random_permutations(range(part_no), sampling)
+    else:
+        # get all combinations of the partitions
+        all_combinations = itertools.permutations(range(part_no))
+
+    best_combination = None
+    best_cr, all_cr = 0, []
+    for comb in all_combinations:
+        reordered_ds = []
+        for i in comb:
+            reordered_ds.extend(partitins_list[i])
+        # compress the reordered dataset
+        compressed, cr = compress_with_zstd(np.array(reordered_ds))
+        all_cr.append(cr)
+        if cr > best_cr:
+            best_cr = cr
+            best_combination = reordered_ds
+    return best_combination, best_cr, all_cr
+
 
 
 def all_possible_ent(sampling=0):
@@ -537,9 +628,9 @@ def all_possible_ent(sampling=0):
 
 best_clustering, all_stats = [], []
 data_set_name = ""
-compression_tool = CompressionTool.HUFFMAN
+compression_tool = CompressionTool.FASTLZ
 # generate a list of entropies arrays
-entropy_array = all_possible_ent(10) #[[2, 2, 2, 2], [6, 2, 2, 3], [2, 6, 2, 6], [2, 2, 6, 2], [5, 1, 2, 6], [4, 4, 4, 4], [7, 3, 4, 1]]
+entropy_array = [[2, 7, 2, 4]]#all_possible_ent(10) #[[2, 2, 2, 2], [6, 2, 2, 3], [2, 6, 2, 6], [2, 2, 6, 2], [5, 1, 2, 6], [4, 4, 4, 4], [7, 3, 4, 1]]
 for entropies in entropy_array:
     if data_set_name == "":
         #entropies = [7, 2, 1, 4]
@@ -576,6 +667,11 @@ for entropies in entropy_array:
     else:
         # TODO: load the dataset and get the entropy of each component
         pass
+
+    best_comb, cr, all_cr = partition_reorder(float_stream, 1, 5000)
+    print(f"Best Compression Ratio for {data_set_name} : {cr}")
+    print(f"All Compression Ratios for {data_set_name} : {all_cr}")
+    #exit(1)
 
     dicts_or_stat, interaction_info, joint_entropy_dict, conditional_entropies = all_possible_merging(comp_array, data_set_name, float_stream)
     best_cluster = get_best_compression_clustering(dicts_or_stat)

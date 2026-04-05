@@ -20,6 +20,7 @@
 #include <numeric>
 #include <algorithm>
 #include <memory>
+#include <cctype>
 
 #include <cuda_runtime.h>
 #include <nvcomp/lz4.hpp>
@@ -33,6 +34,117 @@
 #include "tdt.h"
 #include "io_utils.h"
 #include "zstd_bench.h"  // MethodResult struct
+
+static std::vector<Cluster> parse_clustering_json_like(const std::string& text) {
+    // Expected style: [[0,1],[2],[3]]
+    std::string s;
+    s.reserve(text.size());
+    for (char ch : text) {
+        if (!std::isspace(static_cast<unsigned char>(ch))) s.push_back(ch);
+    }
+    if (s.size() < 4 || s.front() != '[' || s.back() != ']') {
+        throw std::runtime_error("clustering must be JSON-like, e.g. [[0,1],[2],[3]]");
+    }
+
+    std::vector<Cluster> clustering;
+    size_t i = 1;
+    while (i + 1 < s.size()) {
+        if (s[i] == ',') { ++i; continue; }
+        if (s[i] != '[') {
+            throw std::runtime_error("invalid clustering syntax near position " + std::to_string(i));
+        }
+        ++i;
+
+        Cluster cl;
+        while (i < s.size() && s[i] != ']') {
+            size_t j = i;
+            if (s[j] == '-' || s[j] == '+') ++j;
+            while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
+            if (j == i || (j == i + 1 && (s[i] == '-' || s[i] == '+'))) {
+                throw std::runtime_error("invalid integer in clustering");
+            }
+            cl.push_back(std::stoi(s.substr(i, j - i)));
+            i = j;
+            if (s[i] == ',') ++i;
+        }
+        if (i >= s.size() || s[i] != ']') {
+            throw std::runtime_error("unclosed cluster in clustering string");
+        }
+        ++i;
+        if (cl.empty()) {
+            throw std::runtime_error("empty clusters are not allowed");
+        }
+        clustering.push_back(std::move(cl));
+    }
+
+    if (clustering.empty()) {
+        throw std::runtime_error("clustering must contain at least one cluster");
+    }
+    return clustering;
+}
+
+static std::string clustering_to_string(const std::vector<Cluster>& clustering) {
+    std::string out = "[";
+    for (size_t c = 0; c < clustering.size(); ++c) {
+        if (c) out += ",";
+        out += "[";
+        for (size_t i = 0; i < clustering[c].size(); ++i) {
+            if (i) out += ",";
+            out += std::to_string(clustering[c][i]);
+        }
+        out += "]";
+    }
+    out += "]";
+    return out;
+}
+
+static std::string upper_copy(std::string s) {
+    for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+static std::vector<std::vector<Cluster>> enumerate_clusterings_for_width(size_t type_width) {
+    if (type_width == 4) {
+        // All 15 set partitions for lanes {0,1,2,3}
+        return {
+            {{0,1,2,3}},
+            {{0},{1,2,3}}, {{1},{0,2,3}}, {{2},{0,1,3}}, {{3},{0,1,2}},
+            {{0,1},{2,3}}, {{0,2},{1,3}}, {{0,3},{1,2}},
+            {{0},{1},{2,3}}, {{0},{2},{1,3}}, {{0},{3},{1,2}},
+            {{1},{2},{0,3}}, {{1},{3},{0,2}}, {{2},{3},{0,1}},
+            {{0},{1},{2},{3}}
+        };
+    }
+    if (type_width == 8) {
+        // 16 representative valid clusterings over lanes {0..7}
+        return {
+            {{0,1,2,3,4,5,6,7}},
+            {{0},{1,2,3,4,5,6,7}},
+            {{0,1},{2,3,4,5,6,7}},
+            {{0,1,2},{3,4,5,6,7}},
+            {{0,1,2,3},{4,5,6,7}},
+            {{0,1},{2,3},{4,5,6,7}},
+            {{0,1,2},{3,4},{5,6,7}},
+            {{0,1},{2,3},{4,5},{6,7}},
+            {{0,1,2,3},{4},{5},{6,7}},
+            {{0},{1},{2,3},{4,5},{6,7}},
+            {{0},{1},{2},{3},{4,5},{6,7}},
+            {{0},{1},{2},{3},{4},{5},{6,7}},
+            {{0},{1},{2},{3},{4},{5},{6},{7}},
+            {{0,2,4,6},{1,3,5,7}},
+            {{0,4},{1,5},{2,6},{3,7}},
+            {{0,1,2},{3},{4,5},{6},{7}}
+        };
+    }
+    throw std::runtime_error("ENUM is supported only for type width 4 and 8");
+}
+
+static std::vector<std::vector<Cluster>> resolve_clusterings(const std::string& clustering_arg, size_t type_width) {
+    if (upper_copy(clustering_arg) == "ENUM") {
+        return enumerate_clusterings_for_width(type_width);
+    }
+    return {parse_clustering_json_like(clustering_arg)};
+}
 
 // ─── CUDA error checking ──────────────────────────────────────────────────────
 #define CUDA_CHECK(call)                                                          \
@@ -596,6 +708,7 @@ void run_gpu_benchmark(
         const std::vector<T>& data,
         size_t               block_size_kb,
         int                  n_cuda_streams,
+        const std::vector<Cluster>& clustering,
         std::ofstream&       csv_file) {
 
     const size_t data_elements = data.size();
@@ -616,8 +729,7 @@ void run_gpu_benchmark(
     std::cout << "CUDA streams  : " << n_cuda_streams << "\n";
     std::cout << "================================================================\n";
 
-    // TDT clustering: byte lanes 0,1 together, 2 alone, 3 alone
-    const std::vector<Cluster> clustering = {{0}, {1,2}, {3}};
+    const std::string clustering_text = clustering_to_string(clustering);
     validate_clustering(clustering, type_width);
 
     // Primary stream for standalone runs
@@ -664,6 +776,7 @@ void run_gpu_benchmark(
                  << total_bytes            << ","
                  << original_mb            << ","
                  << type_width             << ","
+                 << "\"" << clustering_text << "\"" << ","
                  << n_cuda_streams         << ","
                  << r.compressed_bytes     << ","
                  << comp_mb                << ","
@@ -703,12 +816,14 @@ int main(int argc, char** argv) {
     size_t      block_size_kb = 16;
     int         n_streams     = 4;
     std::string csv_out       = "benchmark_gpu_results";
+    std::string clustering_arg = "[[0,1],[2],[3]]";
 
-    // Inputs: <filepath> <chunk_size_kb> <cuda_streams> <csv_out>
+    // Inputs: <filepath> <chunk_size_kb> <cuda_streams> <csv_out> <clustering_json>
     if (argc > 1) filepath      = argv[1];
     if (argc > 2) block_size_kb = std::stoull(argv[2]);
     if (argc > 3) n_streams     = std::max(1, std::stoi(argv[3]));
     if (argc > 4) csv_out       = argv[4];
+    if (argc > 5) clustering_arg = argv[5];
 
     const bool IN_FILE = std::filesystem::exists(filepath);
 
@@ -717,6 +832,7 @@ int main(int argc, char** argv) {
         throw std::runtime_error("failed to open CSV output file: " + csv_out + ".csv");
     }
     csv_file << "benchmark,method,input_size_bytes,input_size_mb,type_width,"
+                "clustering,"
                 "cuda_streams,compressed_size_bytes,compressed_size_mb,"
                 "ratio,comp_mb_s,decomp_mb_s,compress_seconds,decompress_seconds,verify\n";
 
@@ -732,10 +848,16 @@ int main(int argc, char** argv) {
         auto sdr_info = parse_sdrbench_path(filepath);
         if (sdr_info.data_type == "f32") {
             auto data = load_sdrbench_file<float>(filepath);
-            run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, csv_file);
+            auto clusterings = resolve_clusterings(clustering_arg, sizeof(float));
+            for (const auto& clustering : clusterings) {
+                run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, clustering, csv_file);
+            }
         } else if (sdr_info.data_type == "f64") {
             auto data = load_sdrbench_file<double>(filepath);
-            run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, csv_file);
+            auto clusterings = resolve_clusterings(clustering_arg, sizeof(double));
+            for (const auto& clustering : clusterings) {
+                run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, clustering, csv_file);
+            }
         } else {
             std::cerr << "Unsupported data type: " << sdr_info.data_type << "\n";
             return 1;
@@ -745,7 +867,10 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < data.size(); ++i) {
             data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
         }
-        run_gpu_benchmark("RANDOM", data, block_size_kb, n_streams, csv_file);
+        auto clusterings = resolve_clusterings(clustering_arg, sizeof(float));
+        for (const auto& clustering : clusterings) {
+            run_gpu_benchmark("RANDOM", data, block_size_kb, n_streams, clustering, csv_file);
+        }
     } else {
         std::cerr << "File not found: " << filepath
                   << "  (pass RANDOM to use synthetic data)\n";

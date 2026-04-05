@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <cctype>
 
 #include "io_utils.h"
 #include "tdt_zstd_bench.h"
@@ -26,10 +27,72 @@
 #include "tdt_snappy_bench.h"
 #include "tdt_zlib_bench.h"
 
+static std::vector<Cluster> parse_clustering_json_like(const std::string& text) {
+    // Expected style: [[0,1],[2],[3]]
+    std::string s;
+    s.reserve(text.size());
+    for (char ch : text) {
+        if (!std::isspace(static_cast<unsigned char>(ch))) s.push_back(ch);
+    }
+    if (s.size() < 4 || s.front() != '[' || s.back() != ']') {
+        throw std::runtime_error("clustering must be JSON-like, e.g. [[0,1],[2],[3]]");
+    }
+
+    std::vector<Cluster> clustering;
+    size_t i = 1;
+    while (i + 1 < s.size()) {
+        if (s[i] == ',') { ++i; continue; }
+        if (s[i] != '[') {
+            throw std::runtime_error("invalid clustering syntax near position " + std::to_string(i));
+        }
+        ++i;
+        Cluster cl;
+        while (i < s.size() && s[i] != ']') {
+            size_t j = i;
+            if (s[j] == '-' || s[j] == '+') ++j;
+            while (j < s.size() && std::isdigit(static_cast<unsigned char>(s[j]))) ++j;
+            if (j == i || (j == i + 1 && (s[i] == '-' || s[i] == '+'))) {
+                throw std::runtime_error("invalid integer in clustering");
+            }
+            cl.push_back(std::stoi(s.substr(i, j - i)));
+            i = j;
+            if (s[i] == ',') ++i;
+        }
+        if (i >= s.size() || s[i] != ']') {
+            throw std::runtime_error("unclosed cluster in clustering string");
+        }
+        ++i;
+        if (cl.empty()) {
+            throw std::runtime_error("empty clusters are not allowed");
+        }
+        clustering.push_back(std::move(cl));
+    }
+    if (clustering.empty()) {
+        throw std::runtime_error("clustering must contain at least one cluster");
+    }
+    return clustering;
+}
+
+static std::string clustering_to_string(const std::vector<Cluster>& clustering) {
+    std::string out = "[";
+    for (size_t c = 0; c < clustering.size(); ++c) {
+        if (c) out += ",";
+        out += "[";
+        for (size_t i = 0; i < clustering[c].size(); ++i) {
+            if (i) out += ",";
+            out += std::to_string(clustering[c][i]);
+        }
+        out += "]";
+    }
+    out += "]";
+    return out;
+}
+
 
 
 template <typename T>
-void run_benchmark(const std::string& name, const std::vector<T>& data, size_t block_size, int thread_count, std::ofstream& csv_file) {
+void run_benchmark(const std::string& name, const std::vector<T>& data, size_t block_size, int thread_count,
+                   const std::vector<Cluster>& clustering, std::ofstream& csv_file) {
     // 1. Generate Synthetic Data (Sine + Noise)
     auto data_elements = data.size();
 
@@ -56,7 +119,7 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
     const MethodResult zstd_blocked = run_zstd_blocked(raw_ptr, num_blocks, block_bytes);
 
     // Run TDT configs from tdt.h
-    const std::vector<Cluster> clustering = {{0, 1}, {2}, {3}};
+    const std::string clustering_text = clustering_to_string(clustering);
     validate_clustering(clustering, type_width);
     const MethodResult tdt_blocked = run_tdt_blocked(raw_ptr, num_blocks, block_size, type_width, clustering);
     const MethodResult tdt_noblock = run_tdt_noblock(raw_ptr, data_elements, type_width, clustering);
@@ -134,6 +197,7 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
                  << original_mb << ","
                  << type_width << ","
                  << thread_count << ","
+                 << "\"" << clustering_text << "\"" << ","
                  << compressed_bytes << ","
                  << compressed_mb << ","
                  << ratio << ","
@@ -236,12 +300,14 @@ int main(int argc, char** argv) {
     size_t block_size_kb = 256;
     int num_threads = omp_get_max_threads();
     std::string csv_out = "benchmark_results";
+    std::string clustering_arg = "[[0,1],[2],[3]]";
 
-    // Inputs: <filepath> <block_size_kb> <threads> <csv_out>
+    // Inputs: <filepath> <block_size_kb> <threads> <csv_out> <clustering_json>
     if (argc > 1) filepath = argv[1];
     if (argc > 2) block_size_kb = std::stoull(argv[2]);
     if (argc > 3) num_threads = std::max(1, std::stoi(argv[3]));
     if (argc > 4) csv_out = argv[4];
+    if (argc > 5) clustering_arg = argv[5];
 
     const bool IN_FILE = std::filesystem::exists(filepath);
     omp_set_num_threads(num_threads);
@@ -251,8 +317,11 @@ int main(int argc, char** argv) {
         throw std::runtime_error("failed to open csv output file");
     }
     csv_file << "benchmark,method,block_bytes,block_kb,input_size_bytes,input_size_mb,type_width,threads,"
+                "clustering,"
                 "compressed_size_bytes,compressed_size_mb,ratio,comp_mb_s,decomp_mb_s,"
                 "compress_seconds,decompress_seconds,verify\n";
+
+    const auto clustering = parse_clustering_json_like(clustering_arg);
 
     if (IN_FILE) {
         auto sdr_info = parse_sdrbench_path(filepath);
@@ -260,12 +329,12 @@ int main(int argc, char** argv) {
             std::vector<float> data;
             data = load_sdrbench_file<float>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(float);
-            run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, csv_file);
+            run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
         } else if (sdr_info.data_type == "f64") {
             std::vector<double> data;
             data = load_sdrbench_file<double>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(double);
-            run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, csv_file);
+            run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
         }
     }else if (filepath == "RANDOM"){
         std::vector<float> data;
@@ -275,7 +344,7 @@ int main(int argc, char** argv) {
             data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
         }
         size_t block_elements = (block_size_kb * KB) / sizeof(float);
-        run_benchmark(filepath, data, block_elements, num_threads, csv_file);
+        run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file);
     }
     return 0;
 }

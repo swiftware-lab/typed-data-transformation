@@ -2,11 +2,14 @@
 // GPU benchmark: TDT byte-lane shuffling + nvcomp GPU compression.
 // Requires: CUDA 11+, nvcomp 2.3+
 //
-// Usage: ./tdt_gpu_bench [filepath] [block_size_kb] [cuda_streams] [csv_out]
-//   filepath     : absolute path to SDRBench .f32/.f64 file, or "RANDOM"
-//   block_size_kb: nvcomp chunk size in KB
-//   cuda_streams : number of CUDA streams for TDT cluster parallelism (default: 4)
-//   csv_out      : output CSV filename without extension (default: benchmark_gpu_results)
+// Usage: ./tdt_gpu_bench [options]
+//   --input <path|RANDOM>        input SDRBench file path or RANDOM
+//   --block-size-kb <int>        nvcomp chunk size in KB
+//   --cuda-streams <int>         number of CUDA streams for TDT cluster parallelism
+//   --csv-out <name>             output CSV basename
+//   --clustering <json-like|ENUM> clustering config
+//   --data-type <f16|f32|f64>    dataset type override
+// Legacy positional mode is still accepted for compatibility.
 
 #include <iostream>
 #include <vector>
@@ -21,6 +24,7 @@
 #include <algorithm>
 #include <memory>
 #include <cctype>
+#include <cstdint>
 
 #include <cuda_runtime.h>
 #include <nvcomp/lz4.hpp>
@@ -144,6 +148,166 @@ static std::vector<std::vector<Cluster>> resolve_clusterings(const std::string& 
         return enumerate_clusterings_for_width(type_width);
     }
     return {parse_clustering_json_like(clustering_arg)};
+}
+
+struct GpuCliOptions {
+    std::string filepath = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
+    size_t block_size_kb = 16;
+    int n_streams = 4;
+    std::string csv_out = "benchmark_gpu_results";
+    std::string clustering_arg = "[[0,1],[2],[3]]";
+    std::string data_type;
+    bool show_help = false;
+};
+
+static bool starts_with_dash(const std::string& s) {
+    return !s.empty() && s[0] == '-';
+}
+
+static size_t parse_size_t_arg(const std::string& value, const char* name) {
+    try {
+        return std::stoull(value);
+    } catch (const std::exception&) {
+        throw std::runtime_error(std::string("invalid value for ") + name + ": " + value);
+    }
+}
+
+static int parse_int_arg_min1(const std::string& value, const char* name) {
+    try {
+        return std::max(1, std::stoi(value));
+    } catch (const std::exception&) {
+        throw std::runtime_error(std::string("invalid value for ") + name + ": " + value);
+    }
+}
+
+static std::string normalize_data_type(std::string value) {
+    for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (value.empty()) return value;
+    if (value == "f16" || value == "f32" || value == "f64") return value;
+    throw std::runtime_error("dataset type must be one of: f16, f32, f64");
+}
+
+static uint16_t float_to_f16_bits(float value) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    const uint32_t sign = (bits >> 16) & 0x8000u;
+    uint32_t exp = (bits >> 23) & 0xffu;
+    uint32_t mantissa = bits & 0x7fffffu;
+
+    if (exp == 0xffu) {
+        if (mantissa == 0) return static_cast<uint16_t>(sign | 0x7c00u);
+        return static_cast<uint16_t>(sign | 0x7e00u);
+    }
+
+    const int32_t new_exp = static_cast<int32_t>(exp) - 127 + 15;
+    if (new_exp >= 31) return static_cast<uint16_t>(sign | 0x7c00u);
+    if (new_exp <= 0) {
+        if (new_exp < -10) return static_cast<uint16_t>(sign);
+        mantissa |= 0x800000u;
+        const uint32_t shift = static_cast<uint32_t>(14 - new_exp);
+        uint32_t half_mantissa = mantissa >> shift;
+        if ((mantissa >> (shift - 1)) & 1u) ++half_mantissa;
+        return static_cast<uint16_t>(sign | half_mantissa);
+    }
+
+    uint32_t half_exp = static_cast<uint32_t>(new_exp) << 10;
+    uint32_t half_mantissa = mantissa >> 13;
+    if (mantissa & 0x1000u) {
+        ++half_mantissa;
+        if (half_mantissa == 0x400u) {
+            half_mantissa = 0;
+            half_exp += 0x400u;
+            if (half_exp >= 0x7c00u) return static_cast<uint16_t>(sign | 0x7c00u);
+        }
+    }
+    return static_cast<uint16_t>(sign | half_exp | half_mantissa);
+}
+
+static std::string pick_default_clustering_for_type(const std::string& requested, const std::string& data_type) {
+    if (requested == "[[0,1],[2],[3]]" && data_type == "f16") {
+        return "[[0],[1]]";
+    }
+    return requested;
+}
+
+static void print_gpu_usage(const char* prog) {
+    std::cout
+        << "Usage: " << prog << " [options]\n"
+        << "Options:\n"
+        << "  -i, --input <path|RANDOM>         Input SDRBench file path or RANDOM\n"
+        << "  -b, --block-size-kb <int>         nvcomp chunk size in KB (default: 16)\n"
+        << "      --chunk-size-kb <int>         Alias of --block-size-kb\n"
+        << "  -s, --cuda-streams <int>          CUDA streams for TDT clusters (default: 4)\n"
+        << "  -o, --csv-out <name>              CSV output basename (default: benchmark_gpu_results)\n"
+        << "  -c, --clustering <json-like|ENUM> Clustering, e.g. [[0,1],[2],[3]] or ENUM\n"
+        << "  -d, --data-type <f16|f32|f64>     Dataset type (optional; inferred from file by default)\n"
+        << "  -h, --help                        Show this help\n"
+        << "\nLegacy positional mode is still accepted:\n"
+        << "  " << prog << " <filepath> <chunk_size_kb> <cuda_streams> <csv_out> <clustering_json>\n";
+}
+
+static GpuCliOptions parse_gpu_cli(int argc, char** argv) {
+    GpuCliOptions opt;
+    std::vector<std::string> positional;
+    bool saw_flag = false;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+
+        if (arg == "-h" || arg == "--help") {
+            opt.show_help = true;
+            return opt;
+        }
+
+        auto require_value = [&](const char* flag) -> std::string {
+            if (i + 1 >= argc) {
+                throw std::runtime_error(std::string("missing value for ") + flag);
+            }
+            return argv[++i];
+        };
+
+        if (arg == "-i" || arg == "--input") {
+            saw_flag = true;
+            opt.filepath = require_value(arg.c_str());
+        } else if (arg == "-b" || arg == "--block-size-kb" || arg == "--chunk-size-kb") {
+            saw_flag = true;
+            opt.block_size_kb = parse_size_t_arg(require_value(arg.c_str()), "block-size-kb");
+        } else if (arg == "-s" || arg == "--cuda-streams") {
+            saw_flag = true;
+            opt.n_streams = parse_int_arg_min1(require_value(arg.c_str()), "cuda-streams");
+        } else if (arg == "-o" || arg == "--csv-out") {
+            saw_flag = true;
+            opt.csv_out = require_value(arg.c_str());
+        } else if (arg == "-c" || arg == "--clustering") {
+            saw_flag = true;
+            opt.clustering_arg = require_value(arg.c_str());
+        } else if (arg == "-d" || arg == "--data-type") {
+            saw_flag = true;
+            opt.data_type = normalize_data_type(require_value(arg.c_str()));
+        } else if (starts_with_dash(arg)) {
+            throw std::runtime_error("unknown option: " + arg);
+        } else {
+            positional.push_back(arg);
+        }
+    }
+
+    if (!positional.empty()) {
+        if (saw_flag) {
+            throw std::runtime_error("do not mix positional arguments with --flags");
+        }
+        if (positional.size() > 5) {
+            throw std::runtime_error("too many positional arguments");
+        }
+
+        std::cerr << "[WARNING] Positional CLI args are deprecated; use --help for flag-based usage.\n";
+        if (positional.size() > 0) opt.filepath = positional[0];
+        if (positional.size() > 1) opt.block_size_kb = parse_size_t_arg(positional[1], "chunk_size_kb");
+        if (positional.size() > 2) opt.n_streams = parse_int_arg_min1(positional[2], "cuda_streams");
+        if (positional.size() > 3) opt.csv_out = positional[3];
+        if (positional.size() > 4) opt.clustering_arg = positional[4];
+    }
+
+    return opt;
 }
 
 // ─── CUDA error checking ──────────────────────────────────────────────────────
@@ -325,6 +489,7 @@ MethodResult run_nvcomp_with_manager(
 
 // ─── Standalone GPU baselines ────────────────────────────────────────────────
 static constexpr size_t kDefaultChunkBytes = 1u << 16;  // 64 KB
+static constexpr size_t kRepeatThresholdBytes = 50u * 1024u * 1024u;  // 50 MB
 
 inline nvcomp::LZ4Manager make_lz4_manager(size_t chunk_bytes, cudaStream_t stream) {
     return nvcomp::LZ4Manager(
@@ -701,6 +866,41 @@ MethodResult safe_run(const std::string& fallback_name, F&& fn) {
     }
 }
 
+template<typename F>
+MethodResult repeat_benchmark(
+        const std::string& fallback_name,
+        int                num_iter,
+        F&&                fn) {
+    if (num_iter <= 0) {
+        throw std::runtime_error("num_iter must be positive");
+    }
+
+    MethodResult aggregate = safe_run(fallback_name, fn);
+    double total_comp_secs = aggregate.compress_seconds;
+    double total_decomp_secs = aggregate.decompress_seconds;
+    size_t total_comp_bytes = aggregate.compressed_bytes;
+    bool all_verified = aggregate.verified;
+
+    for (int iter = 1; iter < num_iter; ++iter) {
+        MethodResult current = safe_run(fallback_name, fn);
+        if (current.method_name != aggregate.method_name) {
+            std::cerr << "[WARNING] " << fallback_name
+                      << " changed method name across iterations: '"
+                      << aggregate.method_name << "' vs '" << current.method_name << "'\n";
+        }
+        total_comp_secs += current.compress_seconds;
+        total_decomp_secs += current.decompress_seconds;
+        total_comp_bytes += current.compressed_bytes;
+        all_verified = all_verified && current.verified;
+    }
+
+    aggregate.compressed_bytes = total_comp_bytes / static_cast<size_t>(num_iter);
+    aggregate.compress_seconds = total_comp_secs / static_cast<double>(num_iter);
+    aggregate.decompress_seconds = total_decomp_secs / static_cast<double>(num_iter);
+    aggregate.verified = all_verified;
+    return aggregate;
+}
+
 // ─── Main benchmark function ──────────────────────────────────────────────────
 template<typename T>
 void run_gpu_benchmark(
@@ -719,6 +919,7 @@ void run_gpu_benchmark(
     const size_t chunk_bytes   = (block_size_kb > 0)
                                ? (block_size_kb * 1024ULL)
                                : kDefaultChunkBytes;
+    const int num_iter         = (total_bytes < kRepeatThresholdBytes) ? 5 : 1;
 
     std::cout << std::fixed << std::setprecision(4);
     std::cout << "\n================================================================\n";
@@ -727,6 +928,8 @@ void run_gpu_benchmark(
               << "  |  Type width: " << type_width << " B"
               << "  |  nvcomp chunk size: " << (chunk_bytes / 1024ULL) << " KB\n";
     std::cout << "CUDA streams  : " << n_cuda_streams << "\n";
+    std::cout << "Iterations    : " << num_iter
+              << ((num_iter > 1) ? " (averaged)" : "") << "\n";
     std::cout << "================================================================\n";
 
     const std::string clustering_text = clustering_to_string(clustering);
@@ -737,22 +940,22 @@ void run_gpu_benchmark(
     CUDA_CHECK(cudaStreamCreate(&stream));
 
     // ── Standalone GPU baselines ──────────────────────────────────────────────
-    const auto r_lz4      = safe_run("nvcomp LZ4",      [&]{ return run_nvcomp_lz4(raw_ptr, total_bytes, chunk_bytes, stream); });
-    const auto r_snappy   = safe_run("nvcomp Snappy",   [&]{ return run_nvcomp_snappy(raw_ptr, total_bytes, chunk_bytes, stream); });
-    const auto r_zstd     = safe_run("nvcomp Zstd",     [&]{ return run_nvcomp_zstd(raw_ptr, total_bytes, chunk_bytes, stream); });
-    const auto r_deflate  = safe_run("nvcomp Deflate",  [&]{ return run_nvcomp_deflate(raw_ptr, total_bytes, chunk_bytes, stream); });
-    const auto r_cascaded = safe_run("nvcomp Cascaded", [&]{ return run_nvcomp_cascaded(raw_ptr, total_bytes, chunk_bytes, stream); });
-    const auto r_bitcomp  = safe_run("nvcomp Bitcomp",  [&]{ return run_nvcomp_bitcomp(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_lz4      = repeat_benchmark("nvcomp LZ4",      num_iter, [&]{ return run_nvcomp_lz4(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_snappy   = repeat_benchmark("nvcomp Snappy",   num_iter, [&]{ return run_nvcomp_snappy(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_zstd     = repeat_benchmark("nvcomp Zstd",     num_iter, [&]{ return run_nvcomp_zstd(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_deflate  = repeat_benchmark("nvcomp Deflate",  num_iter, [&]{ return run_nvcomp_deflate(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_cascaded = repeat_benchmark("nvcomp Cascaded", num_iter, [&]{ return run_nvcomp_cascaded(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_bitcomp  = repeat_benchmark("nvcomp Bitcomp",  num_iter, [&]{ return run_nvcomp_bitcomp(raw_ptr, total_bytes, chunk_bytes, stream); });
 
     CUDA_CHECK(cudaStreamDestroy(stream));
 
     // ── TDT + nvcomp (no-block, clusters in parallel on separate streams) ─────
-    const auto tdt_lz4      = safe_run("TDT+nvcomp LZ4",      [&]{ return run_tdt_nvcomp_lz4(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
-    const auto tdt_snappy   = safe_run("TDT+nvcomp Snappy",   [&]{ return run_tdt_nvcomp_snappy(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
-    const auto tdt_zstd     = safe_run("TDT+nvcomp Zstd",     [&]{ return run_tdt_nvcomp_zstd(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
-    const auto tdt_deflate  = safe_run("TDT+nvcomp Deflate",  [&]{ return run_tdt_nvcomp_deflate(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
-    const auto tdt_cascaded = safe_run("TDT+nvcomp Cascaded", [&]{ return run_tdt_nvcomp_cascaded(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
-    const auto tdt_bitcomp  = safe_run("TDT+nvcomp Bitcomp",  [&]{ return run_tdt_nvcomp_bitcomp(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_lz4      = repeat_benchmark("TDT+nvcomp LZ4",      num_iter, [&]{ return run_tdt_nvcomp_lz4(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_snappy   = repeat_benchmark("TDT+nvcomp Snappy",   num_iter, [&]{ return run_tdt_nvcomp_snappy(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_zstd     = repeat_benchmark("TDT+nvcomp Zstd",     num_iter, [&]{ return run_tdt_nvcomp_zstd(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_deflate  = repeat_benchmark("TDT+nvcomp Deflate",  num_iter, [&]{ return run_tdt_nvcomp_deflate(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_cascaded = repeat_benchmark("TDT+nvcomp Cascaded", num_iter, [&]{ return run_tdt_nvcomp_cascaded(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_bitcomp  = repeat_benchmark("TDT+nvcomp Bitcomp",  num_iter, [&]{ return run_tdt_nvcomp_bitcomp(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
 
     // ── Print + CSV ───────────────────────────────────────────────────────────
     auto print_row = [&](const MethodResult& r) {
@@ -777,6 +980,7 @@ void run_gpu_benchmark(
                  << original_mb            << ","
                  << type_width             << ","
                  << "\"" << clustering_text << "\"" << ","
+                 << num_iter               << ","
                  << n_cuda_streams         << ","
                  << r.compressed_bytes     << ","
                  << comp_mb                << ","
@@ -812,18 +1016,24 @@ void run_gpu_benchmark(
 int main(int argc, char** argv) {
     const size_t MB = 1024UL * 1024UL;
 
-    std::string filepath     = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
-    size_t      block_size_kb = 16;
-    int         n_streams     = 4;
-    std::string csv_out       = "benchmark_gpu_results";
-    std::string clustering_arg = "[[0,1],[2],[3]]";
+    GpuCliOptions args;
+    try {
+        args = parse_gpu_cli(argc, argv);
+    } catch (const std::exception& ex) {
+        std::cerr << "Argument error: " << ex.what() << "\n\n";
+        print_gpu_usage(argv[0]);
+        return 1;
+    }
+    if (args.show_help) {
+        print_gpu_usage(argv[0]);
+        return 0;
+    }
 
-    // Inputs: <filepath> <chunk_size_kb> <cuda_streams> <csv_out> <clustering_json>
-    if (argc > 1) filepath      = argv[1];
-    if (argc > 2) block_size_kb = std::stoull(argv[2]);
-    if (argc > 3) n_streams     = std::max(1, std::stoi(argv[3]));
-    if (argc > 4) csv_out       = argv[4];
-    if (argc > 5) clustering_arg = argv[5];
+    const std::string& filepath = args.filepath;
+    const size_t block_size_kb = args.block_size_kb;
+    const int n_streams = args.n_streams;
+    const std::string& csv_out = args.csv_out;
+    const std::string& clustering_arg = args.clustering_arg;
 
     const bool IN_FILE = std::filesystem::exists(filepath);
 
@@ -833,7 +1043,7 @@ int main(int argc, char** argv) {
     }
     csv_file << "benchmark,method,input_size_bytes,input_size_mb,type_width,"
                 "clustering,"
-                "cuda_streams,compressed_size_bytes,compressed_size_mb,"
+                "num_iter,cuda_streams,compressed_size_bytes,compressed_size_mb,"
                 "ratio,comp_mb_s,decomp_mb_s,compress_seconds,decompress_seconds,verify\n";
 
     // Print device info
@@ -844,32 +1054,74 @@ int main(int argc, char** argv) {
               << "  |  Compute " << prop.major << "." << prop.minor
               << "  |  " << prop.totalGlobalMem / (1024 * 1024) << " MB VRAM\n";
 
+    const std::string data_type_override = normalize_data_type(args.data_type);
+
     if (IN_FILE) {
-        auto sdr_info = parse_sdrbench_path(filepath);
-        if (sdr_info.data_type == "f32") {
+        auto inferred = parse_sdrbench_path(filepath, data_type_override);
+        const std::string data_type = data_type_override.empty()
+                                  ? normalize_data_type(inferred.data_type)
+                                  : data_type_override;
+        auto sdr_info = parse_sdrbench_path(filepath, data_type);
+        const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
+
+        if (data_type == "f16") {
+            auto data = load_sdrbench_file<uint16_t>(filepath);
+            auto clusterings = resolve_clusterings(clustering_arg, sizeof(uint16_t));
+            for (const auto& clustering : clusterings) {
+                run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, clustering, csv_file);
+            }
+        } else if (data_type == "f32") {
             auto data = load_sdrbench_file<float>(filepath);
             auto clusterings = resolve_clusterings(clustering_arg, sizeof(float));
             for (const auto& clustering : clusterings) {
                 run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, clustering, csv_file);
             }
-        } else if (sdr_info.data_type == "f64") {
+        } else if (data_type == "f64") {
             auto data = load_sdrbench_file<double>(filepath);
             auto clusterings = resolve_clusterings(clustering_arg, sizeof(double));
             for (const auto& clustering : clusterings) {
                 run_gpu_benchmark(sdr_info.rel_path, data, block_size_kb, n_streams, clustering, csv_file);
             }
         } else {
-            std::cerr << "Unsupported data type: " << sdr_info.data_type << "\n";
+            std::cerr << "Unsupported data type: " << data_type << "\n";
             return 1;
         }
     } else if (filepath == "RANDOM") {
-        std::vector<float> data(64 * MB);
-        for (size_t i = 0; i < data.size(); ++i) {
-            data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
-        }
-        auto clusterings = resolve_clusterings(clustering_arg, sizeof(float));
-        for (const auto& clustering : clusterings) {
-            run_gpu_benchmark("RANDOM", data, block_size_kb, n_streams, clustering, csv_file);
+        const std::string data_type = data_type_override.empty() ? "f32" : data_type_override;
+        const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
+        const size_t random_bytes = 64 * MB * sizeof(float);
+
+        if (data_type == "f16") {
+            std::vector<uint16_t> data(random_bytes / sizeof(uint16_t));
+            for (size_t i = 0; i < data.size(); ++i) {
+                const float sample = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
+                data[i] = float_to_f16_bits(sample);
+            }
+            auto clusterings = resolve_clusterings(clustering_arg, sizeof(uint16_t));
+            for (const auto& clustering : clusterings) {
+                run_gpu_benchmark("RANDOM", data, block_size_kb, n_streams, clustering, csv_file);
+            }
+        } else if (data_type == "f32") {
+            std::vector<float> data(random_bytes / sizeof(float));
+            for (size_t i = 0; i < data.size(); ++i) {
+                data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
+            }
+            auto clusterings = resolve_clusterings(clustering_arg, sizeof(float));
+            for (const auto& clustering : clusterings) {
+                run_gpu_benchmark("RANDOM", data, block_size_kb, n_streams, clustering, csv_file);
+            }
+        } else if (data_type == "f64") {
+            std::vector<double> data(random_bytes / sizeof(double));
+            for (size_t i = 0; i < data.size(); ++i) {
+                data[i] = std::sin(i * 0.01) + static_cast<double>(rand()) / RAND_MAX * 0.1;
+            }
+            auto clusterings = resolve_clusterings(clustering_arg, sizeof(double));
+            for (const auto& clustering : clusterings) {
+                run_gpu_benchmark("RANDOM", data, block_size_kb, n_streams, clustering, csv_file);
+            }
+        } else {
+            std::cerr << "Unsupported data type: " << data_type << "\n";
+            return 1;
         }
     } else {
         std::cerr << "File not found: " << filepath

@@ -52,7 +52,7 @@ struct SDRInfo {
  * Advanced Parser for SDRBench full paths.
  * Extracts category, relative path, name, and type.
  */
-SDRInfo parse_sdrbench_path(const std::string& path) {
+SDRInfo parse_sdrbench_path(const std::string& path, std::string data_type="") {
     SDRInfo info;
     std::string prefix = "sdr-bench/";
     size_t start_pos = path.find(prefix);
@@ -90,6 +90,7 @@ SDRInfo parse_sdrbench_path(const std::string& path) {
         info.dataset_name = filename;
         info.data_type = "unknown";
     }
+    if (data_type != "") info.data_type = data_type;
 
     // 5. Width Logic
     if (info.data_type.find("64") != std::string::npos || info.data_type == "d64") {

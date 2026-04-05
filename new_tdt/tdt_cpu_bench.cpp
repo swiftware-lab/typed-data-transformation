@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cctype>
+#include <cstdint>
 
 #include "io_utils.h"
 #include "tdt_zstd_bench.h"
@@ -26,6 +27,170 @@
 #include "tdt_lz4_bench.h"
 #include "tdt_snappy_bench.h"
 #include "tdt_zlib_bench.h"
+
+struct CpuCliOptions {
+    std::string filepath = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
+    size_t block_size_kb = 256;
+    int num_threads = omp_get_max_threads();
+    std::string csv_out = "benchmark_results";
+    std::string clustering_arg = "[[0,1],[2],[3]]";
+    std::string data_type;
+    bool show_help = false;
+};
+
+static bool starts_with_dash(const std::string& s) {
+    return !s.empty() && s[0] == '-';
+}
+
+static size_t parse_size_t_arg(const std::string& value, const char* name) {
+    try {
+        return std::stoull(value);
+    } catch (const std::exception&) {
+        throw std::runtime_error(std::string("invalid value for ") + name + ": " + value);
+    }
+}
+
+static int parse_int_arg_min1(const std::string& value, const char* name) {
+    try {
+        return std::max(1, std::stoi(value));
+    } catch (const std::exception&) {
+        throw std::runtime_error(std::string("invalid value for ") + name + ": " + value);
+    }
+}
+
+static std::string normalize_data_type(std::string value) {
+    for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (value.empty()) return value;
+    if (value == "f16" || value == "f32" || value == "f64") return value;
+    throw std::runtime_error("dataset type must be one of: f16, f32, f64");
+}
+
+static uint16_t float_to_f16_bits(float value) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    const uint32_t sign = (bits >> 16) & 0x8000u;
+    uint32_t exp = (bits >> 23) & 0xffu;
+    uint32_t mantissa = bits & 0x7fffffu;
+
+    if (exp == 0xffu) {
+        if (mantissa == 0) return static_cast<uint16_t>(sign | 0x7c00u);
+        return static_cast<uint16_t>(sign | 0x7e00u);
+    }
+
+    const int32_t new_exp = static_cast<int32_t>(exp) - 127 + 15;
+    if (new_exp >= 31) return static_cast<uint16_t>(sign | 0x7c00u);
+    if (new_exp <= 0) {
+        if (new_exp < -10) return static_cast<uint16_t>(sign);
+        mantissa |= 0x800000u;
+        const uint32_t shift = static_cast<uint32_t>(14 - new_exp);
+        uint32_t half_mantissa = mantissa >> shift;
+        if ((mantissa >> (shift - 1)) & 1u) ++half_mantissa;
+        return static_cast<uint16_t>(sign | half_mantissa);
+    }
+
+    uint32_t half_exp = static_cast<uint32_t>(new_exp) << 10;
+    uint32_t half_mantissa = mantissa >> 13;
+    if (mantissa & 0x1000u) {
+        ++half_mantissa;
+        if (half_mantissa == 0x400u) {
+            half_mantissa = 0;
+            half_exp += 0x400u;
+            if (half_exp >= 0x7c00u) return static_cast<uint16_t>(sign | 0x7c00u);
+        }
+    }
+    return static_cast<uint16_t>(sign | half_exp | half_mantissa);
+}
+
+static std::string pick_default_clustering_for_type(const std::string& requested, const std::string& data_type) {
+    if (requested == "[[0,1],[2],[3]]" && data_type == "f16") {
+        return "[[0],[1]]";
+    }
+    return requested;
+}
+
+static std::string upper_copy(std::string s) {
+    for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+static void print_cpu_usage(const char* prog) {
+    std::cout
+        << "Usage: " << prog << " [options]\n"
+        << "Options:\n"
+        << "  -i, --input <path|RANDOM>         Input SDRBench file path or RANDOM\n"
+        << "  -b, --block-size-kb <int>         Block size in KB (default: 256)\n"
+        << "  -t, --threads <int>               OpenMP threads (default: max threads)\n"
+        << "  -o, --csv-out <name>              CSV output basename (default: benchmark_results)\n"
+        << "  -c, --clustering <json-like|ENUM> Clustering, e.g. [[0,1],[2],[3]] or ENUM\n"
+        << "  -d, --data-type <f16|f32|f64>     Dataset type (optional; inferred from file by default)\n"
+        << "  -h, --help                        Show this help\n"
+        << "\nLegacy positional mode is still accepted:\n"
+        << "  " << prog << " <filepath> <block_size_kb> <threads> <csv_out> <clustering_json>\n";
+}
+
+static CpuCliOptions parse_cpu_cli(int argc, char** argv) {
+    CpuCliOptions opt;
+    std::vector<std::string> positional;
+    bool saw_flag = false;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+
+        if (arg == "-h" || arg == "--help") {
+            opt.show_help = true;
+            return opt;
+        }
+
+        auto require_value = [&](const char* flag) -> std::string {
+            if (i + 1 >= argc) {
+                throw std::runtime_error(std::string("missing value for ") + flag);
+            }
+            return argv[++i];
+        };
+
+        if (arg == "-i" || arg == "--input") {
+            saw_flag = true;
+            opt.filepath = require_value(arg.c_str());
+        } else if (arg == "-b" || arg == "--block-size-kb") {
+            saw_flag = true;
+            opt.block_size_kb = parse_size_t_arg(require_value(arg.c_str()), "block-size-kb");
+        } else if (arg == "-t" || arg == "--threads") {
+            saw_flag = true;
+            opt.num_threads = parse_int_arg_min1(require_value(arg.c_str()), "threads");
+        } else if (arg == "-o" || arg == "--csv-out") {
+            saw_flag = true;
+            opt.csv_out = require_value(arg.c_str());
+        } else if (arg == "-c" || arg == "--clustering") {
+            saw_flag = true;
+            opt.clustering_arg = require_value(arg.c_str());
+        } else if (arg == "-d" || arg == "--data-type") {
+            saw_flag = true;
+            opt.data_type = normalize_data_type(require_value(arg.c_str()));
+        } else if (starts_with_dash(arg)) {
+            throw std::runtime_error("unknown option: " + arg);
+        } else {
+            positional.push_back(arg);
+        }
+    }
+
+    if (!positional.empty()) {
+        if (saw_flag) {
+            throw std::runtime_error("do not mix positional arguments with --flags");
+        }
+        if (positional.size() > 5) {
+            throw std::runtime_error("too many positional arguments");
+        }
+
+        std::cerr << "[WARNING] Positional CLI args are deprecated; use --help for flag-based usage.\n";
+        if (positional.size() > 0) opt.filepath = positional[0];
+        if (positional.size() > 1) opt.block_size_kb = parse_size_t_arg(positional[1], "block_size_kb");
+        if (positional.size() > 2) opt.num_threads = parse_int_arg_min1(positional[2], "threads");
+        if (positional.size() > 3) opt.csv_out = positional[3];
+        if (positional.size() > 4) opt.clustering_arg = positional[4];
+    }
+
+    return opt;
+}
 
 static std::vector<Cluster> parse_clustering_json_like(const std::string& text) {
     // Expected style: [[0,1],[2],[3]]
@@ -71,6 +236,47 @@ static std::vector<Cluster> parse_clustering_json_like(const std::string& text) 
         throw std::runtime_error("clustering must contain at least one cluster");
     }
     return clustering;
+}
+
+static std::vector<std::vector<Cluster>> enumerate_clusterings_for_width(size_t type_width) {
+    if (type_width == 4) {
+        return {
+            {{0,1,2,3}},
+            {{0},{1,2,3}}, {{1},{0,2,3}}, {{2},{0,1,3}}, {{3},{0,1,2}},
+            {{0,1},{2,3}}, {{0,2},{1,3}}, {{0,3},{1,2}},
+            {{0},{1},{2,3}}, {{0},{2},{1,3}}, {{0},{3},{1,2}},
+            {{1},{2},{0,3}}, {{1},{3},{0,2}}, {{2},{3},{0,1}},
+            {{0},{1},{2},{3}}
+        };
+    }
+    if (type_width == 8) {
+        return {
+            {{0,1,2,3,4,5,6,7}},
+            {{0},{1,2,3,4,5,6,7}},
+            {{0,1},{2,3,4,5,6,7}},
+            {{0,1,2},{3,4,5,6,7}},
+            {{0,1,2,3},{4,5,6,7}},
+            {{0,1},{2,3},{4,5,6,7}},
+            {{0,1,2},{3,4},{5,6,7}},
+            {{0,1},{2,3},{4,5},{6,7}},
+            {{0,1,2,3},{4},{5},{6,7}},
+            {{0},{1},{2,3},{4,5},{6,7}},
+            {{0},{1},{2},{3},{4,5},{6,7}},
+            {{0},{1},{2},{3},{4},{5},{6,7}},
+            {{0},{1},{2},{3},{4},{5},{6},{7}},
+            {{0,2,4,6},{1,3,5,7}},
+            {{0,4},{1,5},{2,6},{3,7}},
+            {{0,1,2},{3},{4,5},{6},{7}}
+        };
+    }
+    throw std::runtime_error("ENUM is supported only for type width 4 and 8");
+}
+
+static std::vector<std::vector<Cluster>> resolve_clusterings(const std::string& clustering_arg, size_t type_width) {
+    if (upper_copy(clustering_arg) == "ENUM") {
+        return enumerate_clusterings_for_width(type_width);
+    }
+    return {parse_clustering_json_like(clustering_arg)};
 }
 
 static std::string clustering_to_string(const std::vector<Cluster>& clustering) {
@@ -296,18 +502,24 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
 int main(int argc, char** argv) {
     size_t MB = 1024 * 1024, KB = 1024;
 
-    std::string filepath = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
-    size_t block_size_kb = 256;
-    int num_threads = omp_get_max_threads();
-    std::string csv_out = "benchmark_results";
-    std::string clustering_arg = "[[0,1],[2],[3]]";
+    CpuCliOptions args;
+    try {
+        args = parse_cpu_cli(argc, argv);
+    } catch (const std::exception& ex) {
+        std::cerr << "Argument error: " << ex.what() << "\n\n";
+        print_cpu_usage(argv[0]);
+        return 1;
+    }
+    if (args.show_help) {
+        print_cpu_usage(argv[0]);
+        return 0;
+    }
 
-    // Inputs: <filepath> <block_size_kb> <threads> <csv_out> <clustering_json>
-    if (argc > 1) filepath = argv[1];
-    if (argc > 2) block_size_kb = std::stoull(argv[2]);
-    if (argc > 3) num_threads = std::max(1, std::stoi(argv[3]));
-    if (argc > 4) csv_out = argv[4];
-    if (argc > 5) clustering_arg = argv[5];
+    const std::string& filepath = args.filepath;
+    const size_t block_size_kb = args.block_size_kb;
+    const int num_threads = args.num_threads;
+    const std::string& csv_out = args.csv_out;
+    const std::string data_type_override = normalize_data_type(args.data_type);
 
     const bool IN_FILE = std::filesystem::exists(filepath);
     omp_set_num_threads(num_threads);
@@ -321,30 +533,92 @@ int main(int argc, char** argv) {
                 "compressed_size_bytes,compressed_size_mb,ratio,comp_mb_s,decomp_mb_s,"
                 "compress_seconds,decompress_seconds,verify\n";
 
-    const auto clustering = parse_clustering_json_like(clustering_arg);
-
     if (IN_FILE) {
-        auto sdr_info = parse_sdrbench_path(filepath);
-        if (sdr_info.data_type == "f32"){
+        auto inferred = parse_sdrbench_path(filepath);
+        const std::string data_type = data_type_override.empty()
+                                      ? normalize_data_type(inferred.data_type)
+                                      : data_type_override;
+        auto sdr_info = parse_sdrbench_path(filepath, data_type);
+        const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
+        const auto clusterings = resolve_clusterings(
+            clustering_arg,
+            (data_type == "f16") ? sizeof(uint16_t)
+            : (data_type == "f32") ? sizeof(float)
+                                   : sizeof(double));
+
+        if (data_type == "f16") {
+            std::vector<uint16_t> data;
+            data = load_sdrbench_file<uint16_t>(filepath);
+            size_t block_elements = (block_size_kb * KB) / sizeof(uint16_t);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
+            }
+        } else if (data_type == "f32"){
             std::vector<float> data;
             data = load_sdrbench_file<float>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(float);
-            run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
-        } else if (sdr_info.data_type == "f64") {
+            for (const auto& clustering : clusterings) {
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
+            }
+        } else if (data_type == "f64") {
             std::vector<double> data;
             data = load_sdrbench_file<double>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(double);
-            run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file);
+            }
+        } else {
+            throw std::runtime_error("Unsupported dataset type: " + data_type);
         }
     }else if (filepath == "RANDOM"){
-        std::vector<float> data;
-        size_t data_elements = 512 * MB;
-        data.resize(data_elements);
-        for (size_t i = 0; i < data_elements; ++i) {
-            data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
+        const std::string data_type = data_type_override.empty() ? "f32" : data_type_override;
+        const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
+        const auto clusterings = resolve_clusterings(
+            clustering_arg,
+            (data_type == "f16") ? sizeof(uint16_t)
+            : (data_type == "f32") ? sizeof(float)
+                                   : sizeof(double));
+        const size_t random_bytes = 512 * MB * sizeof(float);
+
+        if (data_type == "f16") {
+            size_t data_elements = random_bytes / sizeof(uint16_t);
+            std::vector<uint16_t> data(data_elements);
+            for (size_t i = 0; i < data_elements; ++i) {
+                const float sample = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
+                data[i] = float_to_f16_bits(sample);
+            }
+            size_t block_elements = (block_size_kb * KB) / sizeof(uint16_t);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file);
+            }
+        } else if (data_type == "f32") {
+            size_t data_elements = random_bytes / sizeof(float);
+            std::vector<float> data(data_elements);
+            for (size_t i = 0; i < data_elements; ++i) {
+                data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
+            }
+            size_t block_elements = (block_size_kb * KB) / sizeof(float);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file);
+            }
+        } else if (data_type == "f64") {
+            size_t data_elements = random_bytes / sizeof(double);
+            std::vector<double> data(data_elements);
+            for (size_t i = 0; i < data_elements; ++i) {
+                data[i] = std::sin(i * 0.01) + static_cast<double>(rand()) / RAND_MAX * 0.1;
+            }
+            size_t block_elements = (block_size_kb * KB) / sizeof(double);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file);
+            }
+        } else {
+            throw std::runtime_error("Unsupported dataset type: " + data_type);
         }
-        size_t block_elements = (block_size_kb * KB) / sizeof(float);
-        run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file);
+    } else {
+        std::cerr << "File not found: " << filepath << "\n";
+        return 1;
     }
     return 0;
 }
+
+

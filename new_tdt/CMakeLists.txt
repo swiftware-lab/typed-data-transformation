@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.18)
 project(TDT_Compression CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -37,7 +37,7 @@ find_path(FPZIP_INCLUDE_DIR NAMES fpzip.h)
 find_library(ZFP_LIBRARY NAMES zfp)
 find_path(ZFP_INCLUDE_DIR NAMES zfp.h)
 
-add_executable(tdt_bench main.cpp)
+add_executable(tdt_bench tdt_cpu_bench.cpp)
 
 target_include_directories(tdt_bench PRIVATE ${ZSTD_INCLUDE_DIR})
 target_link_libraries(tdt_bench PRIVATE ${ZSTD_LIBRARY} OpenMP::OpenMP_CXX)
@@ -90,3 +90,46 @@ if(MSVC)
 else()
     target_compile_options(tdt_bench PRIVATE -O3 -fopenmp)
 endif()
+
+# ─── Optional GPU benchmark via nvcomp ───────────────────────────────────────
+# Requires: CUDA toolkit + nvcomp 2.3+
+# Install nvcomp: https://github.com/NVIDIA/nvcomp
+find_package(CUDAToolkit QUIET)
+find_package(nvcomp QUIET)
+
+if(CUDAToolkit_FOUND AND nvcomp_FOUND)
+    enable_language(CUDA)
+    message(STATUS "CUDA ${CUDAToolkit_VERSION} found  – building tdt_gpu_bench")
+    message(STATUS "nvcomp found at: ${nvcomp_DIR}")
+
+    add_executable(tdt_gpu_bench tdt_gpu_bench.cu)
+
+    set_property(TARGET tdt_gpu_bench PROPERTY CUDA_STANDARD 17)
+    set_property(TARGET tdt_gpu_bench PROPERTY CXX_STANDARD  17)
+    set_property(TARGET tdt_gpu_bench PROPERTY CUDA_ARCHITECTURES native)
+
+    target_include_directories(tdt_gpu_bench PRIVATE
+        ${ZSTD_INCLUDE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    target_link_libraries(tdt_gpu_bench PRIVATE
+        nvcomp::nvcomp
+        CUDA::cudart
+        ${ZSTD_LIBRARY}
+        OpenMP::OpenMP_CXX
+    )
+
+    target_compile_options(tdt_gpu_bench PRIVATE
+        $<$<COMPILE_LANGUAGE:CUDA>:-O3 --use_fast_math>
+        $<$<COMPILE_LANGUAGE:CXX>:-O3>
+    )
+else()
+    if(NOT CUDAToolkit_FOUND)
+        message(STATUS "CUDAToolkit not found – skipping tdt_gpu_bench")
+    endif()
+    if(NOT nvcomp_FOUND)
+        message(STATUS "nvcomp not found – skipping tdt_gpu_bench")
+    endif()
+endif()
+

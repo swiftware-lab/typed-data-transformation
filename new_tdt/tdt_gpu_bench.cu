@@ -4,7 +4,7 @@
 //
 // Usage: ./tdt_gpu_bench [filepath] [block_size_kb] [cuda_streams] [csv_out]
 //   filepath     : absolute path to SDRBench .f32/.f64 file, or "RANDOM"
-//   block_size_kb: block size in KB (used for info output only in GPU mode)
+//   block_size_kb: nvcomp chunk size in KB
 //   cuda_streams : number of CUDA streams for TDT cluster parallelism (default: 4)
 //   csv_out      : output CSV filename without extension (default: benchmark_gpu_results)
 
@@ -19,6 +19,7 @@
 #include <chrono>
 #include <numeric>
 #include <algorithm>
+#include <memory>
 
 #include <cuda_runtime.h>
 #include <nvcomp/lz4.hpp>
@@ -27,6 +28,7 @@
 #include <nvcomp/deflate.hpp>
 #include <nvcomp/cascaded.hpp>
 #include <nvcomp/bitcomp.hpp>
+#include <zstd.h>
 
 #include "tdt.h"
 #include "io_utils.h"
@@ -182,7 +184,7 @@ MethodResult run_nvcomp_with_manager(
 
     GpuTimer comp_timer(stream);
     comp_timer.record_start();
-    manager.compress(d_input.as(), total_bytes, comp_cfg, d_comp.as());
+    manager.compress(d_input.as(), d_comp.as(), comp_cfg);
     comp_timer.record_stop();
     CUDA_CHECK(cudaStreamSynchronize(stream));
     const float  comp_ms    = comp_timer.elapsed_ms();
@@ -210,39 +212,91 @@ MethodResult run_nvcomp_with_manager(
 }
 
 // ─── Standalone GPU baselines ────────────────────────────────────────────────
-static constexpr size_t kChunk = 1u << 16;  // 64 KB nvcomp chunk size
+static constexpr size_t kDefaultChunkBytes = 1u << 16;  // 64 KB
 
-inline MethodResult run_nvcomp_lz4(const uint8_t* h, size_t n, cudaStream_t s) {
-    nvcomp::LZ4Manager m(kChunk, nvcomp::NVCOMP_TYPE_CHAR, s);
+inline nvcomp::LZ4Manager make_lz4_manager(size_t chunk_bytes, cudaStream_t stream) {
+    return nvcomp::LZ4Manager(
+        chunk_bytes,
+        nvcompBatchedLZ4CompressDefaultOpts,
+        nvcompBatchedLZ4DecompressDefaultOpts,
+        stream);
+}
+
+inline nvcomp::SnappyManager make_snappy_manager(size_t chunk_bytes, cudaStream_t stream) {
+    return nvcomp::SnappyManager(
+        chunk_bytes,
+        nvcompBatchedSnappyCompressDefaultOpts,
+        nvcompBatchedSnappyDecompressDefaultOpts,
+        stream);
+}
+
+inline nvcomp::ZstdManager make_zstd_manager(size_t chunk_bytes, cudaStream_t stream) {
+    return nvcomp::ZstdManager(
+        chunk_bytes,
+        nvcompBatchedZstdCompressDefaultOpts,
+        nvcompBatchedZstdDecompressDefaultOpts,
+        stream);
+}
+
+inline nvcomp::DeflateManager make_deflate_manager(size_t chunk_bytes, cudaStream_t stream) {
+    return nvcomp::DeflateManager(
+        chunk_bytes,
+        nvcompBatchedDeflateCompressDefaultOpts,
+        nvcompBatchedDeflateDecompressDefaultOpts,
+        stream);
+}
+
+inline nvcomp::CascadedManager make_cascaded_manager(size_t chunk_bytes, cudaStream_t stream) {
+    auto opts = nvcompBatchedCascadedCompressDefaultOpts;
+    opts.type       = NVCOMP_TYPE_UCHAR;
+    opts.num_RLEs   = 2;
+    opts.num_deltas = 1;
+    opts.use_bp     = 1;
+    return nvcomp::CascadedManager(
+        chunk_bytes,
+        opts,
+        nvcompBatchedCascadedDecompressDefaultOpts,
+        stream);
+}
+
+inline nvcomp::BitcompManager make_bitcomp_manager(size_t chunk_bytes, cudaStream_t stream) {
+    auto opts = nvcompBatchedBitcompCompressDefaultOpts;
+    opts.algorithm = 1; // sparse
+    opts.data_type = NVCOMP_TYPE_UCHAR;
+    return nvcomp::BitcompManager(
+        chunk_bytes,
+        opts,
+        nvcompBatchedBitcompDecompressDefaultOpts,
+        stream);
+}
+
+inline MethodResult run_nvcomp_lz4(const uint8_t* h, size_t n, size_t chunk_bytes, cudaStream_t s) {
+    auto m = make_lz4_manager(chunk_bytes, s);
     return run_nvcomp_with_manager("nvcomp LZ4", m, h, n, s);
 }
 
-inline MethodResult run_nvcomp_snappy(const uint8_t* h, size_t n, cudaStream_t s) {
-    nvcomp::SnappyManager m(kChunk, s);
+inline MethodResult run_nvcomp_snappy(const uint8_t* h, size_t n, size_t chunk_bytes, cudaStream_t s) {
+    auto m = make_snappy_manager(chunk_bytes, s);
     return run_nvcomp_with_manager("nvcomp Snappy", m, h, n, s);
 }
 
-inline MethodResult run_nvcomp_zstd(const uint8_t* h, size_t n, cudaStream_t s) {
-    nvcomp::ZstdManager m(kChunk, s);
+inline MethodResult run_nvcomp_zstd(const uint8_t* h, size_t n, size_t chunk_bytes, cudaStream_t s) {
+    auto m = make_zstd_manager(chunk_bytes, s);
     return run_nvcomp_with_manager("nvcomp Zstd", m, h, n, s);
 }
 
-inline MethodResult run_nvcomp_deflate(const uint8_t* h, size_t n, cudaStream_t s) {
-    nvcomp::DeflateManager m(kChunk, NVCOMP_DEFLATE_ALGO_GZIP, s);
+inline MethodResult run_nvcomp_deflate(const uint8_t* h, size_t n, size_t chunk_bytes, cudaStream_t s) {
+    auto m = make_deflate_manager(chunk_bytes, s);
     return run_nvcomp_with_manager("nvcomp Deflate", m, h, n, s);
 }
 
-inline MethodResult run_nvcomp_cascaded(const uint8_t* h, size_t n, cudaStream_t s) {
-    nvcompCascadedFormatOpts opts{};
-    opts.num_RLEs  = 2;
-    opts.num_deltas = 1;
-    opts.use_bp    = 1;
-    nvcomp::CascadedManager m(kChunk, opts, s);
+inline MethodResult run_nvcomp_cascaded(const uint8_t* h, size_t n, size_t chunk_bytes, cudaStream_t s) {
+    auto m = make_cascaded_manager(chunk_bytes, s);
     return run_nvcomp_with_manager("nvcomp Cascaded", m, h, n, s);
 }
 
-inline MethodResult run_nvcomp_bitcomp(const uint8_t* h, size_t n, cudaStream_t s) {
-    nvcomp::BitcompManager m(kChunk, NVCOMP_BITCOMP_SPARSE, s);
+inline MethodResult run_nvcomp_bitcomp(const uint8_t* h, size_t n, size_t chunk_bytes, cudaStream_t s) {
+    auto m = make_bitcomp_manager(chunk_bytes, s);
     return run_nvcomp_with_manager("nvcomp Bitcomp", m, h, n, s);
 }
 
@@ -263,6 +317,7 @@ MethodResult run_tdt_nvcomp_noblock(
         size_t                      data_elements,
         size_t                      type_width,
         const std::vector<Cluster>& clustering,
+        size_t                      chunk_bytes,
         ManagerFactory              make_manager,
         int                         n_cuda_streams) {
 
@@ -293,10 +348,41 @@ MethodResult run_tdt_nvcomp_noblock(
 
     const unsigned blk = 256;
     const unsigned grd = static_cast<unsigned>((data_elements + blk - 1) / blk);
+    std::vector<size_t>       comp_sizes(cluster_count);
+    std::vector<DeviceBuffer> d_comps;
+    d_comps.reserve(cluster_count);
+
+    std::vector<size_t> cluster_bytes(cluster_count);
+    for (size_t c = 0; c < cluster_count; ++c) {
+        cluster_bytes[c] = data_elements * clustering[c].size();
+    }
+
+    double setup_comp_secs    = 0.0;
+    double shuffle_secs       = 0.0;
+    double cluster_comp_secs  = 0.0;
+    double setup_decomp_secs  = 0.0;
+    double cluster_decomp_secs = 0.0;
+    double unshuffle_secs     = 0.0;
+
+    using ManagerPtrType = decltype(make_manager(chunk_bytes, streams[0]));
+    std::vector<ManagerPtrType> comp_managers;
+    comp_managers.reserve(cluster_count);
+    std::vector<nvcomp::CompressionConfig> comp_cfgs;
+    comp_cfgs.reserve(cluster_count);
+    auto setup_comp_s = std::chrono::high_resolution_clock::now();
+    for (size_t c = 0; c < cluster_count; ++c) {
+        cudaStream_t st = streams[c % static_cast<size_t>(n_streams)];
+        comp_managers.emplace_back(make_manager(chunk_bytes, st));
+        comp_cfgs.emplace_back(comp_managers.back()->configure_compression(cluster_bytes[c]));
+        d_comps.emplace_back(comp_cfgs.back().max_compressed_buffer_size);
+    }
+    auto setup_comp_e = std::chrono::high_resolution_clock::now();
+    setup_comp_secs = std::chrono::duration<double>(setup_comp_e - setup_comp_s).count();
 
     // ── Compress: shuffle → per-cluster nvcomp ────────────────────────────────
     auto comp_wall_s = std::chrono::high_resolution_clock::now();
 
+    auto shuffle_s = std::chrono::high_resolution_clock::now();
     tdt_shuffle_kernel<<<grd, blk, 0, streams[0]>>>(
         d_input.as(), d_shuffled.as(),
         data_elements, static_cast<int>(type_width),
@@ -304,57 +390,76 @@ MethodResult run_tdt_nvcomp_noblock(
         d_cluster_info_gpu.as<ClusterInfo>(),
         static_cast<int>(cluster_count));
     CUDA_CHECK(cudaStreamSynchronize(streams[0]));
+    auto shuffle_e = std::chrono::high_resolution_clock::now();
+    shuffle_secs = std::chrono::duration<double>(shuffle_e - shuffle_s).count();
 
-    std::vector<size_t>       comp_sizes(cluster_count);
-    std::vector<DeviceBuffer> d_comps;
-    d_comps.reserve(cluster_count);
-
+    auto cluster_comp_s = std::chrono::high_resolution_clock::now();
     for (size_t c = 0; c < cluster_count; ++c) {
-        cudaStream_t st         = streams[c % static_cast<size_t>(n_streams)];
-        const size_t clus_bytes = data_elements * clustering[c].size();
-        uint8_t*     clus_ptr   = d_shuffled.as() + h_cluster_info[c].offset;
+        cudaStream_t st       = streams[c % static_cast<size_t>(n_streams)];
+        uint8_t*     clus_ptr = d_shuffled.as() + h_cluster_info[c].offset;
 
-        auto manager  = make_manager(st);
-        auto comp_cfg = manager.configure_compression(clus_bytes);
-        d_comps.emplace_back(comp_cfg.max_compressed_buffer_size);
-        manager.compress(clus_ptr, clus_bytes, comp_cfg, d_comps.back().as());
+        comp_managers[c]->compress(clus_ptr, d_comps[c].as(), comp_cfgs[c]);
         CUDA_CHECK(cudaStreamSynchronize(st));
-        comp_sizes[c] = manager.get_compressed_output_size(d_comps.back().as());
+        comp_sizes[c] = comp_managers[c]->get_compressed_output_size(d_comps[c].as());
     }
+    auto cluster_comp_e = std::chrono::high_resolution_clock::now();
+    cluster_comp_secs = std::chrono::duration<double>(cluster_comp_e - cluster_comp_s).count();
 
     auto comp_wall_e = std::chrono::high_resolution_clock::now();
 
     // ── Decompress: per-cluster nvcomp → unshuffle ────────────────────────────
     DeviceBuffer d_unshuffled(total_bytes);
+    DeviceBuffer d_restored(total_bytes);
+
+    std::vector<ManagerPtrType> decomp_managers;
+    decomp_managers.reserve(cluster_count);
+    std::vector<nvcomp::DecompressionConfig> decomp_cfgs;
+    decomp_cfgs.reserve(cluster_count);
+    auto setup_decomp_s = std::chrono::high_resolution_clock::now();
+    for (size_t c = 0; c < cluster_count; ++c) {
+        cudaStream_t st = streams[c % static_cast<size_t>(n_streams)];
+        decomp_managers.emplace_back(make_manager(chunk_bytes, st));
+        decomp_cfgs.emplace_back(decomp_managers.back()->configure_decompression(d_comps[c].as()));
+    }
+    auto setup_decomp_e = std::chrono::high_resolution_clock::now();
+    setup_decomp_secs = std::chrono::duration<double>(setup_decomp_e - setup_decomp_s).count();
+
     auto decomp_wall_s = std::chrono::high_resolution_clock::now();
 
+    auto cluster_decomp_s = std::chrono::high_resolution_clock::now();
     for (size_t c = 0; c < cluster_count; ++c) {
         cudaStream_t st         = streams[c % static_cast<size_t>(n_streams)];
-        const size_t clus_bytes = data_elements * clustering[c].size();
-
-        auto manager    = make_manager(st);
-        auto decomp_cfg = manager.configure_decompression(d_comps[c].as());
-        DeviceBuffer d_dec_tmp(decomp_cfg.decomp_data_size);
-        manager.decompress(d_dec_tmp.as(), d_comps[c].as(), decomp_cfg);
-        CUDA_CHECK(cudaStreamSynchronize(st));
-        // Place decoded bytes at the correct cluster offset in d_unshuffled
-        CUDA_CHECK(cudaMemcpyAsync(
+        if (decomp_cfgs[c].decomp_data_size != cluster_bytes[c]) {
+            throw std::runtime_error(
+                "nvcomp decompression size mismatch for cluster " + std::to_string(c));
+        }
+        decomp_managers[c]->decompress(
             d_unshuffled.as() + h_cluster_info[c].offset,
-            d_dec_tmp.as(), clus_bytes,
-            cudaMemcpyDeviceToDevice, st));
-        CUDA_CHECK(cudaStreamSynchronize(st));
+            d_comps[c].as(),
+            decomp_cfgs[c]);
+        //CUDA_CHECK(cudaStreamSynchronize(st));
     }
+    for (auto& s : streams) CUDA_CHECK(cudaStreamSynchronize(s));
+    auto cluster_decomp_e = std::chrono::high_resolution_clock::now();
+    cluster_decomp_secs = std::chrono::duration<double>(cluster_decomp_e - cluster_decomp_s).count();
 
-    DeviceBuffer d_restored(total_bytes);
+    // auto decomp_wall_e = std::chrono::high_resolution_clock::now();
+    auto unshuffle_s = std::chrono::high_resolution_clock::now();
     tdt_unshuffle_kernel<<<grd, blk, 0, streams[0]>>>(
         d_unshuffled.as(), d_restored.as(),
         data_elements, static_cast<int>(type_width),
         d_byte_map_gpu.as<ClusterMap>(),
         d_cluster_info_gpu.as<ClusterInfo>(),
         static_cast<int>(cluster_count));
-    CUDA_CHECK(cudaStreamSynchronize(streams[0]));
+    //CUDA_CHECK(cudaStreamSynchronize(streams[0]));
+    auto unshuffle_e = std::chrono::high_resolution_clock::now();
+    unshuffle_secs = std::chrono::duration<double>(unshuffle_e - unshuffle_s).count();
 
     auto decomp_wall_e = std::chrono::high_resolution_clock::now();
+
+    // nvcomp managers reference user streams; destroy managers first.
+    decomp_managers.clear();
+    comp_managers.clear();
 
     for (auto& s : streams) cudaStreamDestroy(s);
 
@@ -367,61 +472,109 @@ MethodResult run_tdt_nvcomp_noblock(
     const size_t total_comp  = std::accumulate(comp_sizes.begin(), comp_sizes.end(), size_t(0));
     const double comp_secs   = std::chrono::duration<double>(comp_wall_e   - comp_wall_s).count();
     const double decomp_secs = std::chrono::duration<double>(decomp_wall_e - decomp_wall_s).count();
+
+    std::cout << "[TIMER] " << method_name
+              << " | setupC=" << setup_comp_secs
+              << " s, shuffle=" << shuffle_secs
+              << " s, compClusters=" << cluster_comp_secs
+              << " s, setupD=" << setup_decomp_secs
+              << " s, decompClusters=" << cluster_decomp_secs
+              << " s, unshuffle=" << unshuffle_secs
+              << " s\n";
+
     return MethodResult{method_name, total_comp, comp_secs, decomp_secs, ok};
 }
 
 // ─── TDT + nvcomp per-algorithm wrappers ─────────────────────────────────────
 inline MethodResult run_tdt_nvcomp_lz4(
-        const uint8_t* h, size_t n, size_t tw,
+        const uint8_t* h, size_t n, size_t tw, size_t chunk_bytes,
         const std::vector<Cluster>& cl, int streams) {
-    return run_tdt_nvcomp_noblock("TDT+nvcomp LZ4", h, n, tw, cl,
-        [](cudaStream_t s){ return nvcomp::LZ4Manager(kChunk, nvcomp::NVCOMP_TYPE_CHAR, s); },
+    return run_tdt_nvcomp_noblock("TDT+nvcomp LZ4", h, n, tw, cl, chunk_bytes,
+        [](size_t c, cudaStream_t s){
+            return std::make_unique<nvcomp::LZ4Manager>(
+                c,
+                nvcompBatchedLZ4CompressDefaultOpts,
+                nvcompBatchedLZ4DecompressDefaultOpts,
+                s);
+        },
         streams);
 }
 
 inline MethodResult run_tdt_nvcomp_snappy(
-        const uint8_t* h, size_t n, size_t tw,
+        const uint8_t* h, size_t n, size_t tw, size_t chunk_bytes,
         const std::vector<Cluster>& cl, int streams) {
-    return run_tdt_nvcomp_noblock("TDT+nvcomp Snappy", h, n, tw, cl,
-        [](cudaStream_t s){ return nvcomp::SnappyManager(kChunk, s); },
+    return run_tdt_nvcomp_noblock("TDT+nvcomp Snappy", h, n, tw, cl, chunk_bytes,
+        [](size_t c, cudaStream_t s){
+            return std::make_unique<nvcomp::SnappyManager>(
+                c,
+                nvcompBatchedSnappyCompressDefaultOpts,
+                nvcompBatchedSnappyDecompressDefaultOpts,
+                s);
+        },
         streams);
 }
 
 inline MethodResult run_tdt_nvcomp_zstd(
-        const uint8_t* h, size_t n, size_t tw,
+        const uint8_t* h, size_t n, size_t tw, size_t chunk_bytes,
         const std::vector<Cluster>& cl, int streams) {
-    return run_tdt_nvcomp_noblock("TDT+nvcomp Zstd", h, n, tw, cl,
-        [](cudaStream_t s){ return nvcomp::ZstdManager(kChunk, s); },
+    return run_tdt_nvcomp_noblock("TDT+nvcomp Zstd", h, n, tw, cl, chunk_bytes,
+        [](size_t c, cudaStream_t s){
+            return std::make_unique<nvcomp::ZstdManager>(
+                c,
+                nvcompBatchedZstdCompressDefaultOpts,
+                nvcompBatchedZstdDecompressDefaultOpts,
+                s);
+        },
         streams);
 }
 
 inline MethodResult run_tdt_nvcomp_deflate(
-        const uint8_t* h, size_t n, size_t tw,
+        const uint8_t* h, size_t n, size_t tw, size_t chunk_bytes,
         const std::vector<Cluster>& cl, int streams) {
-    return run_tdt_nvcomp_noblock("TDT+nvcomp Deflate", h, n, tw, cl,
-        [](cudaStream_t s){ return nvcomp::DeflateManager(kChunk, NVCOMP_DEFLATE_ALGO_GZIP, s); },
+    return run_tdt_nvcomp_noblock("TDT+nvcomp Deflate", h, n, tw, cl, chunk_bytes,
+        [](size_t c, cudaStream_t s){
+            return std::make_unique<nvcomp::DeflateManager>(
+                c,
+                nvcompBatchedDeflateCompressDefaultOpts,
+                nvcompBatchedDeflateDecompressDefaultOpts,
+                s);
+        },
         streams);
 }
 
 inline MethodResult run_tdt_nvcomp_cascaded(
-        const uint8_t* h, size_t n, size_t tw,
+        const uint8_t* h, size_t n, size_t tw, size_t chunk_bytes,
         const std::vector<Cluster>& cl, int streams) {
-    return run_tdt_nvcomp_noblock("TDT+nvcomp Cascaded", h, n, tw, cl,
-        [](cudaStream_t s){
-            nvcompCascadedFormatOpts opts{};
+    return run_tdt_nvcomp_noblock("TDT+nvcomp Cascaded", h, n, tw, cl, chunk_bytes,
+        [](size_t c, cudaStream_t s){
+            auto opts = nvcompBatchedCascadedCompressDefaultOpts;
+            opts.type       = NVCOMP_TYPE_UCHAR;
             opts.num_RLEs   = 2;
             opts.num_deltas = 1;
             opts.use_bp     = 1;
-            return nvcomp::CascadedManager(kChunk, opts, s);
+            return std::make_unique<nvcomp::CascadedManager>(
+                c,
+                opts,
+                nvcompBatchedCascadedDecompressDefaultOpts,
+                s);
         },
         streams);
 }
 
 inline MethodResult run_tdt_nvcomp_bitcomp(
-        const uint8_t* h, size_t n, size_t tw,
+        const uint8_t* h, size_t n, size_t tw, size_t chunk_bytes,
         const std::vector<Cluster>& cl, int streams) {
-    return run_tdt_nvcomp_noblock("TDT+nvcomp Bitcomp", h, n, tw, cl,
-        [](cudaStream_t s){ return nvcomp::BitcompManager(kChunk, NVCOMP_BITCOMP_SPARSE, s); },
+    return run_tdt_nvcomp_noblock("TDT+nvcomp Bitcomp", h, n, tw, cl, chunk_bytes,
+        [](size_t c, cudaStream_t s){
+            auto opts = nvcompBatchedBitcompCompressDefaultOpts;
+            opts.algorithm = 1;
+            opts.data_type = NVCOMP_TYPE_UCHAR;
+            return std::make_unique<nvcomp::BitcompManager>(
+                c,
+                opts,
+                nvcompBatchedBitcompDecompressDefaultOpts,
+                s);
+        },
         streams);
 }
 
@@ -450,18 +603,21 @@ void run_gpu_benchmark(
     const auto*  raw_ptr       = reinterpret_cast<const uint8_t*>(data.data());
     const size_t total_bytes   = data_elements * type_width;
     const double original_mb   = static_cast<double>(total_bytes) / (1024.0 * 1024.0);
+    const size_t chunk_bytes   = (block_size_kb > 0)
+                               ? (block_size_kb * 1024ULL)
+                               : kDefaultChunkBytes;
 
     std::cout << std::fixed << std::setprecision(4);
     std::cout << "\n================================================================\n";
     std::cout << "GPU Benchmark : " << name << "\n";
     std::cout << "Data          : " << original_mb << " MB"
               << "  |  Type width: " << type_width << " B"
-              << "  |  Block size hint: " << block_size_kb << " KB\n";
+              << "  |  nvcomp chunk size: " << (chunk_bytes / 1024ULL) << " KB\n";
     std::cout << "CUDA streams  : " << n_cuda_streams << "\n";
     std::cout << "================================================================\n";
 
     // TDT clustering: byte lanes 0,1 together, 2 alone, 3 alone
-    const std::vector<Cluster> clustering = {{0, 1}, {2}, {3}};
+    const std::vector<Cluster> clustering = {{0}, {1,2}, {3}};
     validate_clustering(clustering, type_width);
 
     // Primary stream for standalone runs
@@ -469,22 +625,22 @@ void run_gpu_benchmark(
     CUDA_CHECK(cudaStreamCreate(&stream));
 
     // ── Standalone GPU baselines ──────────────────────────────────────────────
-    const auto r_lz4      = safe_run("nvcomp LZ4",      [&]{ return run_nvcomp_lz4(raw_ptr, total_bytes, stream); });
-    const auto r_snappy   = safe_run("nvcomp Snappy",   [&]{ return run_nvcomp_snappy(raw_ptr, total_bytes, stream); });
-    const auto r_zstd     = safe_run("nvcomp Zstd",     [&]{ return run_nvcomp_zstd(raw_ptr, total_bytes, stream); });
-    const auto r_deflate  = safe_run("nvcomp Deflate",  [&]{ return run_nvcomp_deflate(raw_ptr, total_bytes, stream); });
-    const auto r_cascaded = safe_run("nvcomp Cascaded", [&]{ return run_nvcomp_cascaded(raw_ptr, total_bytes, stream); });
-    const auto r_bitcomp  = safe_run("nvcomp Bitcomp",  [&]{ return run_nvcomp_bitcomp(raw_ptr, total_bytes, stream); });
+    const auto r_lz4      = safe_run("nvcomp LZ4",      [&]{ return run_nvcomp_lz4(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_snappy   = safe_run("nvcomp Snappy",   [&]{ return run_nvcomp_snappy(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_zstd     = safe_run("nvcomp Zstd",     [&]{ return run_nvcomp_zstd(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_deflate  = safe_run("nvcomp Deflate",  [&]{ return run_nvcomp_deflate(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_cascaded = safe_run("nvcomp Cascaded", [&]{ return run_nvcomp_cascaded(raw_ptr, total_bytes, chunk_bytes, stream); });
+    const auto r_bitcomp  = safe_run("nvcomp Bitcomp",  [&]{ return run_nvcomp_bitcomp(raw_ptr, total_bytes, chunk_bytes, stream); });
 
     CUDA_CHECK(cudaStreamDestroy(stream));
 
     // ── TDT + nvcomp (no-block, clusters in parallel on separate streams) ─────
-    const auto tdt_lz4      = safe_run("TDT+nvcomp LZ4",      [&]{ return run_tdt_nvcomp_lz4(raw_ptr, data_elements, type_width, clustering, n_cuda_streams); });
-    const auto tdt_snappy   = safe_run("TDT+nvcomp Snappy",   [&]{ return run_tdt_nvcomp_snappy(raw_ptr, data_elements, type_width, clustering, n_cuda_streams); });
-    const auto tdt_zstd     = safe_run("TDT+nvcomp Zstd",     [&]{ return run_tdt_nvcomp_zstd(raw_ptr, data_elements, type_width, clustering, n_cuda_streams); });
-    const auto tdt_deflate  = safe_run("TDT+nvcomp Deflate",  [&]{ return run_tdt_nvcomp_deflate(raw_ptr, data_elements, type_width, clustering, n_cuda_streams); });
-    const auto tdt_cascaded = safe_run("TDT+nvcomp Cascaded", [&]{ return run_tdt_nvcomp_cascaded(raw_ptr, data_elements, type_width, clustering, n_cuda_streams); });
-    const auto tdt_bitcomp  = safe_run("TDT+nvcomp Bitcomp",  [&]{ return run_tdt_nvcomp_bitcomp(raw_ptr, data_elements, type_width, clustering, n_cuda_streams); });
+    const auto tdt_lz4      = safe_run("TDT+nvcomp LZ4",      [&]{ return run_tdt_nvcomp_lz4(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_snappy   = safe_run("TDT+nvcomp Snappy",   [&]{ return run_tdt_nvcomp_snappy(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_zstd     = safe_run("TDT+nvcomp Zstd",     [&]{ return run_tdt_nvcomp_zstd(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_deflate  = safe_run("TDT+nvcomp Deflate",  [&]{ return run_tdt_nvcomp_deflate(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_cascaded = safe_run("TDT+nvcomp Cascaded", [&]{ return run_tdt_nvcomp_cascaded(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
+    const auto tdt_bitcomp  = safe_run("TDT+nvcomp Bitcomp",  [&]{ return run_tdt_nvcomp_bitcomp(raw_ptr, data_elements, type_width, chunk_bytes, clustering, n_cuda_streams); });
 
     // ── Print + CSV ───────────────────────────────────────────────────────────
     auto print_row = [&](const MethodResult& r) {
@@ -542,14 +698,13 @@ void run_gpu_benchmark(
 // ─── main ─────────────────────────────────────────────────────────────────────
 int main(int argc, char** argv) {
     const size_t MB = 1024UL * 1024UL;
-    const size_t KB = 1024UL;
 
     std::string filepath     = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
-    size_t      block_size_kb = 256;
+    size_t      block_size_kb = 16;
     int         n_streams     = 4;
     std::string csv_out       = "benchmark_gpu_results";
 
-    // Inputs: <filepath> <block_size_kb> <cuda_streams> <csv_out>
+    // Inputs: <filepath> <chunk_size_kb> <cuda_streams> <csv_out>
     if (argc > 1) filepath      = argv[1];
     if (argc > 2) block_size_kb = std::stoull(argv[2]);
     if (argc > 3) n_streams     = std::max(1, std::stoi(argv[3]));
@@ -586,7 +741,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     } else if (filepath == "RANDOM") {
-        std::vector<float> data(512 * MB);
+        std::vector<float> data(64 * MB);
         for (size_t i = 0; i < data.size(); ++i) {
             data[i] = std::sin(i * 0.01f) + static_cast<float>(rand()) / RAND_MAX * 0.1f;
         }

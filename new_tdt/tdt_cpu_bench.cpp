@@ -31,6 +31,7 @@
 struct CpuCliOptions {
     std::string filepath = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
     size_t block_size_kb = 256;
+    size_t random_size_mib = 512;
     int num_threads = omp_get_max_threads();
     std::string csv_out = "benchmark_results";
     std::string clustering_arg = "[[0,1],[2],[3]]";
@@ -119,6 +120,7 @@ static void print_cpu_usage(const char* prog) {
         << "Options:\n"
         << "  -i, --input <path|RANDOM>         Input SDRBench file path or RANDOM\n"
         << "  -b, --block-size-kb <int>         Block size in KB (default: 256)\n"
+        << "  -r, --random-size-mib <int>       RANDOM mode size in MiB (default: 512)\n"
         << "  -t, --threads <int>               OpenMP threads (default: max threads)\n"
         << "  -o, --csv-out <name>              CSV output basename (default: benchmark_results)\n"
         << "  -c, --clustering <json-like|ENUM> Clustering, e.g. [[0,1],[2],[3]] or ENUM\n"
@@ -154,6 +156,9 @@ static CpuCliOptions parse_cpu_cli(int argc, char** argv) {
         } else if (arg == "-b" || arg == "--block-size-kb") {
             saw_flag = true;
             opt.block_size_kb = parse_size_t_arg(require_value(arg.c_str()), "block-size-kb");
+        } else if (arg == "-r" || arg == "--random-size-mib") {
+            saw_flag = true;
+            opt.random_size_mib = parse_size_t_arg(require_value(arg.c_str()), "random-size-mib");
         } else if (arg == "-t" || arg == "--threads") {
             saw_flag = true;
             opt.num_threads = parse_int_arg_min1(require_value(arg.c_str()), "threads");
@@ -517,6 +522,7 @@ int main(int argc, char** argv) {
 
     const std::string& filepath = args.filepath;
     const size_t block_size_kb = args.block_size_kb;
+    const size_t random_size_mib = args.random_size_mib;
     const int num_threads = args.num_threads;
     const std::string& csv_out = args.csv_out;
     const std::string data_type_override = normalize_data_type(args.data_type);
@@ -578,7 +584,7 @@ int main(int argc, char** argv) {
             (data_type == "f16") ? sizeof(uint16_t)
             : (data_type == "f32") ? sizeof(float)
                                    : sizeof(double));
-        const size_t random_bytes = 512 * MB * sizeof(float);
+        const size_t random_bytes = random_size_mib * MB * sizeof(float);
 
         if (data_type == "f16") {
             size_t data_elements = random_bytes / sizeof(uint16_t);

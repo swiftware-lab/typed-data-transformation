@@ -4,6 +4,23 @@ import glob
 import math
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib as mpl
+
+# ── Global font sizes ────────────────────────────────────────────────────────
+FONT_SIZE        = 25   # base / tick labels
+FONT_SIZE_LABEL  = 32  # axis labels
+FONT_SIZE_TITLE  = 28   # subplot / figure titles
+FONT_SIZE_LEGEND = 28   # legend text
+
+mpl.rcParams.update({
+    "font.size":           FONT_SIZE,
+    "axes.titlesize":      FONT_SIZE_TITLE,
+    "axes.labelsize":      FONT_SIZE_LABEL,
+    "xtick.labelsize":     FONT_SIZE,
+    "ytick.labelsize":     FONT_SIZE,
+    "legend.fontsize":     FONT_SIZE_LEGEND,
+    "legend.title_fontsize": FONT_SIZE_LEGEND,
+})
 
 
 FIXED_DATASET_CATEGORIES = [
@@ -351,18 +368,19 @@ def bar_plot_dataset(csv_path, out_path, prefix="summary", apply_method_filter=T
     ]
 
     fig_width = max(14.0, len(selected["benchmark"].unique()) * 0.5)
-    fig, axes = plt.subplots(3, 1, figsize=(fig_width, 18.0))
+    fig, axes = plt.subplots(3, 1, figsize=(fig_width, 22.0))
     for ax, (metric, ylabel) in zip(axes, metrics):
         pivot = selected.pivot(index="benchmark", columns="method", values=metric).fillna(0.0)
         pivot = pivot.sort_index()
         pivot.plot(kind="bar", ax=ax, width=0.85)
-        ax.set_xlabel("Dataset")
-        ax.set_ylabel(ylabel)
-        ax.set_title(f"{ylabel} per Dataset")
+        ax.set_xlabel("Dataset", fontsize=FONT_SIZE_LABEL)
+        ax.set_ylabel(ylabel, fontsize=FONT_SIZE_LABEL)
+        ax.set_title(f"{ylabel} per Dataset", fontsize=FONT_SIZE_TITLE)
+        ax.tick_params(axis="both", labelsize=FONT_SIZE)
         if metric == "ratio":
             ax.set_ylim(top=5)
         ax.grid(axis="y", alpha=0.3)
-        ax.legend(title="Method", fontsize=8, ncol=2)
+        ax.legend(title="Method", fontsize=FONT_SIZE_LEGEND, title_fontsize=FONT_SIZE_LEGEND, ncol=2, loc="upper right")
 
     plt.tight_layout()
     out_png = os.path.join(out_path, f"{prefix}_dataset_barplots.png")
@@ -412,7 +430,7 @@ def box_plot(csv_path, out_path, prefix="summary", apply_method_filter=True):
     ]
 
     tools = sorted(valid_tools)
-    fig, axes = plt.subplots(3, 1, figsize=(max(12.0, len(tools) * 1.25), 16.0), sharex=True)
+    fig, axes = plt.subplots(3, 1, figsize=(max(12.0, len(tools) * 1.25), 20.0), sharex=True)
 
     for ax, (metric, ylabel) in zip(axes, metrics):
         left_data, right_data, left_pos, right_pos = [], [], [], []
@@ -437,21 +455,22 @@ def box_plot(csv_path, out_path, prefix="summary", apply_method_filter=True):
                 b.set_facecolor("#F58518")
                 b.set_alpha(0.65)
 
-        ax.set_ylabel(ylabel)
+        ax.set_ylabel(ylabel, fontsize=FONT_SIZE_LABEL)
+        ax.tick_params(axis="both", labelsize=FONT_SIZE)
         ax.grid(axis="y", alpha=0.3)
         if metric == "ratio":
             ax.set_ylim(top=5)
 
     axes[-1].set_xticks(list(range(len(tools))))
-    axes[-1].set_xticklabels([f"({t}, TDT+{t})" for t in tools], rotation=25, ha="right")
-    axes[-1].set_xlabel("Tool Pair")
-    axes[0].set_title(f"Tool Pair Box Plot ({prefix.upper()})")
+    axes[-1].set_xticklabels([f"({t}, TDT+{t})" for t in tools], rotation=25, ha="right", fontsize=FONT_SIZE)
+    axes[-1].set_xlabel("Tool Pair", fontsize=FONT_SIZE_LABEL)
+    axes[0].set_title(f"Tool Pair Box Plot ({prefix.upper()})", fontsize=FONT_SIZE_TITLE)
 
     handles = [
         plt.Line2D([0], [0], color="#4C78A8", lw=8, alpha=0.65),
         plt.Line2D([0], [0], color="#F58518", lw=8, alpha=0.65),
     ]
-    axes[0].legend(handles, ["Tool", "TDT+Tool"], loc="upper right")
+    axes[0].legend(handles, ["Tool", "TDT+Tool"], loc="upper right", fontsize=FONT_SIZE_LEGEND)
 
     plt.tight_layout()
     out_png = os.path.join(out_path, f"{prefix}_tool_pair_boxplots.png")
@@ -577,7 +596,7 @@ def plot_throughput_by_input_size(csv_dir, out_path, metric="comp_mb_s", fixed_b
     grouped["label"] = grouped.apply(_line_label, axis=1)
 
     # Plot
-    fig, ax = plt.subplots(figsize=(14, 8))
+    fig, ax = plt.subplots(figsize=(16, 10))
 
     # Plot each method/clustering combination
     for label in grouped["label"].unique():
@@ -596,11 +615,12 @@ def plot_throughput_by_input_size(csv_dir, out_path, metric="comp_mb_s", fixed_b
     }
     title = title_map.get(metric, f"{metric} vs Input Size")
 
-    ax.set_xlabel(xlabel, fontsize=12)
-    ax.set_ylabel(ylabel, fontsize=12)
-    ax.set_title(title, fontsize=14, fontweight="bold")
+    ax.set_xlabel(xlabel, fontsize=FONT_SIZE_LABEL)
+    ax.set_ylabel(ylabel, fontsize=FONT_SIZE_LABEL)
+    ax.set_title(title, fontsize=FONT_SIZE_TITLE, fontweight="bold")
+    ax.tick_params(axis="both", labelsize=FONT_SIZE)
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=10, ncol=2, loc="best")
+    ax.legend(fontsize=FONT_SIZE_LEGEND, ncol=2, loc="upper right")
 
     plt.tight_layout()
     metric_name = metric.replace("_", "_")
@@ -737,18 +757,18 @@ def plot_throughput_paper_style(csv_dir, out_path, metric="comp_mb_s", fixed_blo
         return
 
     display_map = {
-        "Zstd Standalone": "ZSTD Sequential",
-        "Zstd Native MT": "ZSTD Parallel",
-        "Zstd Blocked": "ZSTD + Parallel Blocking",
-        "TDT+Zstd NoBlock (c4)": "Zstd + TDT",
-        "TDT + Zstd Blocked (c4)": "ZSTD + Parallel Blocking + TDT",
+        "Zstd Standalone": "zstd (sequential)",
+        "Zstd Native MT": "zstd (parallel)",
+        "TDT+Zstd NoBlock (c4)": "zstd + TDT",
+        "Zstd Blocked": "zstd + parallel blocking",
+        "TDT + Zstd Blocked (c4)": "zstd + parallel blocking + TDT",
     }
     plot_df["display_method"] = plot_df["method"].map(display_map)
     plot_df = plot_df.dropna(subset=["display_method"]).copy()
 
     # Normalize by ZSTD Sequential at each input size.
     baseline = (
-        plot_df[plot_df["display_method"] == "ZSTD Sequential"]
+        plot_df[plot_df["display_method"] == "zstd (sequential)"]
         [["input_size_mb", metric]]
         .rename(columns={metric: "baseline_value"})
     )
@@ -759,33 +779,34 @@ def plot_throughput_paper_style(csv_dir, out_path, metric="comp_mb_s", fixed_blo
     plot_df = plot_df.dropna(subset=["speedup"])
 
     draw_order = [
-        "ZSTD Sequential",
-        "ZSTD Parallel",
-        "ZSTD + Parallel Blocking",
-        "Zstd + TDT",
-        "ZSTD + Parallel Blocking + TDT",
+        "zstd (sequential)",
+        "zstd (parallel)",
+        "zstd + TDT",
+        "zstd + parallel blocking",
+        "zstd + parallel blocking + TDT",
     ]
 
-    fig, ax = plt.subplots(figsize=(10, 6))
+    fig, ax = plt.subplots(figsize=(12, 8))
     for name in draw_order:
         d = plot_df[plot_df["display_method"] == name].sort_values("input_size_mb")
         if d.empty:
             continue
         ax.plot(d["input_size_mb"], d["speedup"], marker="o", linewidth=2, label=name)
 
-    ax.set_xlabel("Input Data Size (MB)")
+    ax.set_xlabel("Input Data Size (MB)", fontsize=FONT_SIZE_LABEL)
     if metric == "comp_mb_s":
-        ax.set_ylabel("Compression Speedup")
+        ax.set_ylabel("Compression Speedup", fontsize=FONT_SIZE_LABEL)
     elif metric == "decomp_mb_s":
-        ax.set_ylabel("Decompression Speedup")
+        ax.set_ylabel("Decompression Speedup", fontsize=FONT_SIZE_LABEL)
     else:
-        ax.set_ylabel("Speedup")
+        ax.set_ylabel("Speedup", fontsize=FONT_SIZE_LABEL)
 
+    ax.tick_params(axis="both", labelsize=FONT_SIZE)
     # Paper-style axes (minimal frame).
     ax.grid(False)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, fontsize=FONT_SIZE_LEGEND, loc="upper right")
 
     plt.tight_layout()
     out_pdf = os.path.join(out_path, f"throughput_{metric}_paper_bk{fixed_block_kb}.pdf")
@@ -803,19 +824,145 @@ def plot_throughput_paper_style(csv_dir, out_path, metric="comp_mb_s", fixed_blo
 
 
 def plot_throughput_paper_style_both(csv_dir, out_path, fixed_block_kb=16):
-    """Generate both compression and decompression paper-style throughput plots."""
-    plot_throughput_paper_style(
-        csv_dir=csv_dir,
-        out_path=out_path,
-        metric="comp_mb_s",
-        fixed_block_kb=fixed_block_kb,
-    )
-    plot_throughput_paper_style(
-        csv_dir=csv_dir,
-        out_path=out_path,
-        metric="decomp_mb_s",
-        fixed_block_kb=fixed_block_kb,
-    )
+    """
+    Generate both compression and decompression paper-style throughput plots
+    side by side in a single 1x2 figure.
+    """
+    os.makedirs(out_path, exist_ok=True)
+
+    csv_files = sorted(glob.glob(os.path.join(csv_dir, "*.csv")))
+    if not csv_files:
+        print(f"[plot_throughput_paper_style_both] No CSV files found in: {csv_dir}")
+        return
+
+    frames = []
+    for f in csv_files:
+        try:
+            frames.append(pd.read_csv(f))
+        except Exception as exc:
+            print(f"[plot_throughput_paper_style_both] Warning - skipping {f}: {exc}")
+
+    if not frames:
+        print("[plot_throughput_paper_style_both] No valid CSV files could be loaded.")
+        return
+
+    data = pd.concat(frames, ignore_index=True)
+
+    # Enforce fixed block size.
+    if "block_kb" in data.columns:
+        data["block_kb"] = pd.to_numeric(data["block_kb"], errors="coerce")
+        data = data[data["block_kb"] == float(fixed_block_kb)].copy()
+    elif "block_bytes" in data.columns:
+        data["block_bytes"] = pd.to_numeric(data["block_bytes"], errors="coerce")
+        data = data[data["block_bytes"] == float(fixed_block_kb) * 1024.0].copy()
+    else:
+        print("[plot_throughput_paper_style_both] Missing both block_kb and block_bytes columns.")
+        return
+
+    if data.empty:
+        print(f"[plot_throughput_paper_style_both] No rows found for fixed_block_kb={fixed_block_kb}.")
+        return
+
+    keep_methods = [
+        "Zstd Standalone",
+        "Zstd Native MT",
+        "Zstd Blocked",
+        "TDT+Zstd NoBlock",
+        "TDT + Zstd Blocked",
+    ]
+    data = data[data["method"].isin(keep_methods)].copy()
+    if data.empty:
+        print("[plot_throughput_paper_style_both] No rows left after method filtering.")
+        return
+
+    data["num_clusters"] = data["clustering"].apply(_parse_num_clusters)
+    data["input_size_mb"] = pd.to_numeric(data["input_size_mb"], errors="coerce")
+
+    display_map = {
+        "Zstd Standalone": "zstd (sequential)",
+        "Zstd Native MT": "zstd (parallel)",
+        "TDT+Zstd NoBlock (c4)": "zstd + TDT",
+        "Zstd Blocked": "zstd + parallel blocking",
+        "TDT + Zstd Blocked (c4)": "zstd + parallel blocking + TDT",
+    }
+    draw_order = [
+        "zstd (sequential)",
+        "zstd (parallel)",
+        "zstd + TDT",
+        "zstd + parallel blocking",
+        "zstd + parallel blocking + TDT",
+    ]
+
+    metrics = [
+        ("comp_mb_s",   "Compression Speedup"),
+        ("decomp_mb_s", "Decompression Speedup"),
+    ]
+
+    fig, axes = plt.subplots(1, 2, figsize=(22, 8))
+
+    for ax, (metric, ylabel) in zip(axes, metrics):
+        if metric not in data.columns:
+            print(f"[plot_throughput_paper_style_both] Metric '{metric}' not found.")
+            continue
+
+        d = data.copy()
+        d[metric] = pd.to_numeric(d[metric], errors="coerce")
+        d = d.dropna(subset=[metric, "input_size_mb"])
+
+        # Non-TDT baselines.
+        non_tdt = d[d["method"].isin(["Zstd Standalone", "Zstd Native MT", "Zstd Blocked"])].copy()
+        non_tdt = non_tdt[non_tdt["num_clusters"] == 1].copy()
+        non_tdt = non_tdt.groupby(["method", "input_size_mb"], as_index=False)[metric].mean()
+
+        # TDT NoBlock c=4.
+        tdt_nb = d[(d["method"] == "TDT+Zstd NoBlock") & (d["num_clusters"] == 4)].copy()
+        tdt_nb = tdt_nb.groupby("input_size_mb", as_index=False)[metric].mean()
+        tdt_nb["method"] = "TDT+Zstd NoBlock (c4)"
+
+        # TDT Blocked c=4.
+        tdt_bl = d[(d["method"] == "TDT + Zstd Blocked") & (d["num_clusters"] == 4)].copy()
+        tdt_bl = tdt_bl.groupby("input_size_mb", as_index=False)[metric].mean()
+        tdt_bl["method"] = "TDT + Zstd Blocked (c4)"
+
+        plot_df = pd.concat([non_tdt, tdt_nb, tdt_bl], ignore_index=True)
+        plot_df["display_method"] = plot_df["method"].map(display_map)
+        plot_df = plot_df.dropna(subset=["display_method"]).copy()
+
+        # Normalize by ZSTD Sequential.
+        baseline = (
+            plot_df[plot_df["display_method"] == "zstd (sequential)"]
+            [["input_size_mb", metric]]
+            .rename(columns={metric: "baseline_value"})
+            .drop_duplicates(subset=["input_size_mb"])
+        )
+        plot_df = plot_df.merge(baseline, on="input_size_mb", how="left")
+        plot_df = plot_df[plot_df["baseline_value"] > 0].copy()
+        plot_df["speedup"] = plot_df[metric] / plot_df["baseline_value"]
+        plot_df = plot_df.dropna(subset=["speedup"])
+
+        for name in draw_order:
+            subset = plot_df[plot_df["display_method"] == name].sort_values("input_size_mb")
+            if subset.empty:
+                continue
+            ax.plot(subset["input_size_mb"], subset["speedup"], marker="o", linewidth=2, label=name)
+
+        ax.set_xlabel("Input Data Size (MB)", fontsize=FONT_SIZE_LABEL)
+        ax.set_ylabel(ylabel, fontsize=FONT_SIZE_LABEL)
+        ax.tick_params(axis="both", labelsize=FONT_SIZE)
+        ax.grid(False)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        # Show legend only on the right (decompression) subplot
+        if metric == "decomp_mb_s":
+            ax.legend(frameon=False, fontsize=FONT_SIZE_LEGEND, loc="lower right")
+        else:
+            ax.get_legend().remove() if ax.get_legend() else None
+
+    plt.tight_layout()
+    out_pdf = os.path.join(out_path, f"throughput_both_paper_bk{fixed_block_kb}.pdf")
+    plt.savefig(out_pdf)
+    plt.close(fig)
+    print(f"[plot_throughput_paper_style_both] Wrote: {out_pdf}")
 
 
 if __name__ == "__main__":

@@ -1,17 +1,96 @@
-# Scripts
 
-## Installation
-To install the required packages, run the following command:
-```bash
-venv -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
+===============================================
+ Parallel Compression Benchmarking Project
+===============================================
 
-The above setup should be done before running on the server.
+This project benchmarks parallel compression using multiple algorithms: 
+Zstd, LZ4, Snappy, Bzip2, Zlib, and FastLZ using C++17 and OpenMP.
 
-## generate_script.py
-This script generates sbatch files for running the simulation on the cluster. See the args for more information.
+-----------------------------------------------
+ REQUIRED SYSTEM TOOLS AND LIBRARIES
+-----------------------------------------------
 
-## compress_one_dataset.py
-This script compresses the data for one dataset and generates a CSV log. See the args for more information.
+You MUST install or load the following tools before building the project:
+
+SYSTEM TOOLS:
+- GCC (tested with 13.3)
+- CMake (tested with 3.27 or newer)
+- Git
+- SLURM (for HPC clusters)
+- OpenMP (comes with modern GCC versions)
+
+SYSTEM LIBRARIES:
+- Zlib (install via `sudo apt install zlib1g-dev` or module load)
+
+EXTERNAL LIBRARIES (automatically fetched by CMake):
+- Zstd
+- LZ4
+- Snappy
+- Bzip2
+- FastLZ (local source)
+- cxxopts
+- Google Benchmark
+- half.hpp (half-precision float utility)
+
+-----------------------------------------------
+ SETUP AND USAGE
+-----------------------------------------------
+
+1. Clone the repository:
+   git clone <your-repo-url>
+   cd zstd-test-project
+
+2. Configure the script "build1.sh" before running.
+   You MUST edit the following variables:
+
+   DATASET_DIR="/your/path/to/datasets"
+   RESULTS_DIR="/your/path/to/output/results"
+   EXECUTABLE="./build/external_tools/parallel-test"
+   /home/youruser/programs/cmake-x.x.x/bin/cmake -DCMAKE_BUILD_TYPE=Release ..
+
+   Replace paths with values that match your environment.
+
+3. Run the full build + benchmark using:
+   bash build1.sh
+
+   This script will:
+   - Build the project using 16 threads
+   - Process each dataset in DATASET_DIR
+   - Save results to RESULTS_DIR as .csv files
+
+4. Sample manual execution:
+   ./build/external_tools/parallel-test --dataset ./yourdata.dat --outcsv result.csv --threads 16 --bits 64 --method=zstd
+-----------------------------------------------
+DOWNLOAD DATASETS
+-----------------------------------------------
+
+You can download example datasets from the following link:  
+**[Dataset Download Link](https://mcmasteru365-my.sharepoint.com/:u:/g/personal/cheshmik_mcmaster_ca/EZXo7SSbRtJNtZbo8nWvQNMB9uy6dsueRU1TdCETRCp7sg?e=8LXJ08)**
+
+Place the downloaded datasets into your `DATASET_DIR` before running the benchmark.
+
+
+-----------------------------------------------
+ OUTPUT
+-----------------------------------------------
+
+Each result CSV file includes:
+- Dataset name
+- Threads used
+- Block Size
+- Type of runnig
+- Compression ratio
+- Execution time
+ -Throughput
+
+
+-----------------------------------------------
+ CLI PARAMETERS
+-----------------------------------------------
+
+--dataset    : Path to dataset file
+--outcsv     : Path to save result CSV
+--threads    : Number of OpenMP threads
+--bits       : Data bit width (e.g., 64)
+--method     : One of [zstd, snappy, lz4, bzip2, zlib, fastlz]
+

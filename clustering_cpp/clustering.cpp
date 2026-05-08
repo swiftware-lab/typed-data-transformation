@@ -22,6 +22,8 @@
 
 #include <zstd.h>
 
+namespace fs = std::filesystem;
+
 double ratio_or_inf(size_t orig_size, size_t comp_size) {
     return static_cast<double>(orig_size) / comp_size;
 }
@@ -31,29 +33,29 @@ const std::string DEFAULT_INPUT_MODE = "tsv";   // "tsv" or "raw"
 const std::string DEFAULT_DTYPE = "f32";        // "f32" or "f64"
 const int DEFAULT_COLUMN_IDX = 1;               // used only for tsv
 
-enum DType {
+enum DTypeKind {
     F32,
     F64
 };
 
-struct DType {
-    DType dtype;
+struct DTypeInfo {
+    DTypeKind dtype;
     int lane_width;
 };
 
-DType get_dtype_info(const std::string& dtype_str) {
+DTypeInfo get_dtype_info(const std::string& dtype_str) {
     if (dtype_str == "f32") {
-        return DType::F32, 4;
+        return {F32, 4};
     }
 
     if (dtype_str == "f64") {
-        return DType::F64, 8;
+        return {F64, 8};
     }
 
     throw std::invalid_argument("Use 'f32' or 'f64'");
 }
 
-std::vector<double> load_numeric_values(const std::string& fpath, const std::string& input_mode, DType dtype, int column_idx) {
+std::vector<double> load_numeric_values(const std::string& fpath, const std::string& input_mode, DTypeKind dtype, int column_idx) {
     std::vector<double> values;
 
     if (input_mode == "tsv") {
@@ -83,7 +85,7 @@ std::vector<double> load_numeric_values(const std::string& fpath, const std::str
         size_t file_size = fin.tellg();  // current position is file size
         fin.seekg(0);                    // back to beginning
 
-        if (dtype == DType::F32) {
+        if (dtype == F32) {
             size_t count = file_size / sizeof(float);
             std::vector<float> buf(count);
             fin.read(reinterpret_cast<char*>(buf.data()), file_size);
@@ -633,7 +635,7 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
     }
 
     auto info = get_dtype_info(dtype_str);
-    DType dtype = info.dtype;
+    DTypeKind dtype = info.dtype;
     int lane_width = info.lane_width;
 
     std::vector<ResultRecord> results;
@@ -686,7 +688,7 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
 
         // Convert numeric values to raw bytes
         std::vector<uint8_t> arr;
-        if (info.dtype == DType::F32) {
+        if (info.dtype == F32) {
             std::vector<float> floats(numeric_vals.begin(), numeric_vals.end());
             arr.resize(floats.size() * sizeof(float));
             std::memcpy(arr.data(), floats.data(), arr.size());

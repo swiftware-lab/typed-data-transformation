@@ -1,0 +1,834 @@
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <zstd.h>
+
+double ratio_or_inf(size_t orig_size, size_t comp_size) {
+    return static_cast<double>(orig_size) / comp_size;
+}
+
+// default values
+const std::string DEFAULT_INPUT_MODE = "tsv";   // "tsv" or "raw"
+const std::string DEFAULT_DTYPE = "f32";        // "f32" or "f64"
+const int DEFAULT_COLUMN_IDX = 1;               // used only for tsv
+
+enum DType {
+    F32,
+    F64
+};
+
+struct DType {
+    DType dtype;
+    int lane_width;
+};
+
+DType get_dtype_info(const std::string& dtype_str) {
+    if (dtype_str == "f32") {
+        return DType::F32, 4;
+    }
+
+    if (dtype_str == "f64") {
+        return DType::F64, 8;
+    }
+
+    throw std::invalid_argument("Use 'f32' or 'f64'");
+}
+
+std::vector<double> load_numeric_values(const std::string& fpath, const std::string& input_mode, DType dtype, int column_idx) {
+    std::vector<double> values;
+
+    if (input_mode == "tsv") {
+        std::ifstream fin(fpath);
+        std::string line;
+
+        while (std::getline(fin, line)) {       // read one line at a time
+            std::istringstream iss(line);
+            std::string token;
+            int col = 0;
+
+            while (std::getline(iss, token, '\t')) {  // split by tab
+                if (col == column_idx) {
+                    values.push_back(std::stod(token));  // convert string to double, append
+                    break;
+                }
+                col++;
+            }
+        }
+
+        return values;
+    }
+
+    if (input_mode == "raw") {
+        std::ifstream fin(fpath, std::ios::binary | std::ios::ate);  // open binary, go to end
+
+        size_t file_size = fin.tellg();  // current position is file size
+        fin.seekg(0);                    // back to beginning
+
+        if (dtype == DType::F32) {
+            size_t count = file_size / sizeof(float);
+            std::vector<float> buf(count);
+            fin.read(reinterpret_cast<char*>(buf.data()), file_size);
+            values.reserve(count);
+
+            for (int i = 0; i < static_cast<int>(buf.size()); i++) {
+                values.push_back(static_cast<double>(buf[i]));
+            }
+        } else {
+            size_t count = file_size / sizeof(double);
+            values.resize(count);
+            fin.read(reinterpret_cast<char*>(values.data()), file_size);
+        }
+
+        return values;
+    }
+
+    throw std::invalid_argument("input_mode must be 'tsv' or 'raw'");
+}
+
+struct EntropyFeatures {
+    double mean;
+    double stddev;
+    double max;
+    double min;
+};
+
+double compute_entropy(const std::vector<uint8_t>& data) {
+    if (data.empty()) {
+        return 0.0;
+    }
+
+    std::array<size_t, 256> freq{};
+    for (uint8_t b : data) {
+        freq[b]++;
+    }
+
+    double total = static_cast<double>(data.size());
+    double entropy = 0.0;
+
+    for (size_t count : freq) {
+        if (count == 0) {  // make sure don't get a log(0)
+            continue;
+        }
+        double p = count / total;  // probability of this byte value
+        entropy += -p * std::log2(p);  // entropy formula
+    }
+
+    return entropy;
+}
+
+EntropyFeatures extract_entropy_features(const std::vector<uint8_t>& byte_group, size_t window_size = 65536) {
+    std::vector<double> entropies;
+    
+    for (size_t start = 0; start < byte_group.size(); start += window_size) {
+        size_t end = std::min(start + window_size, byte_group.size());
+        std::vector<uint8_t> window(byte_group.begin() + start, byte_group.begin() + end);
+        entropies.push_back(compute_entropy(window));
+    }
+
+    double sum = std::accumulate(entropies.begin(), entropies.end(), 0.0);
+    double mean = sum / entropies.size();
+
+    double sq_sum = 0.0;
+    for (double e : entropies) {
+        sq_sum += (e - mean) * (e - mean);
+    }
+
+    double stddev = std::sqrt(sq_sum / entropies.size());
+    double max_val = *std::max_element(entropies.begin(), entropies.end());
+    double min_val = *std::min_element(entropies.begin(), entropies.end());
+
+    EntropyFeatures features;
+    features.mean = mean;
+    features.stddev = stddev;
+    features.max = max_val;
+    features.min = min_val;
+
+    return features;
+}
+
+std::vector<double> extract_entropy(const std::vector<uint8_t>& byte_group) {
+    return {compute_entropy(byte_group)};  // returns a vector with the entropy for consistency
+}
+
+std::vector<double> extract_entropy_mean(const std::vector<uint8_t>& bg) {
+    EntropyFeatures f = extract_entropy_features(bg);
+    return {f.mean};  // returns a vector with the mean for consistency
+}
+
+std::vector<double> extract_entropy_std(const std::vector<uint8_t>& bg) {
+    EntropyFeatures f = extract_entropy_features(bg);
+    return {f.stddev};  // returns a vector with the standard deviation for consistency
+}
+
+std::vector<double> extract_entropy_max(const std::vector<uint8_t>& bg) {
+    EntropyFeatures f = extract_entropy_features(bg);
+    return {f.max};  // returns a vector with the max for consistency
+}
+
+std::vector<double> extract_entropy_min(const std::vector<uint8_t>& bg) {
+    EntropyFeatures f = extract_entropy_features(bg);
+    return {f.min};  // returns a vector with the min for consistency
+}
+
+std::vector<double> extract_frequency(const std::vector<uint8_t>& byte_group) {
+    std::array<size_t, 256> freq{};
+    for (uint8_t b : byte_group)
+        freq[b]++;
+
+    double total = static_cast<double>(byte_group.size());
+
+    // compute the frequency of each byte value
+    double mean_freq = 1.0 / 256.0;
+    double sq_sum = 0.0;
+    for (int i = 0; i < 256; i++) {
+        double p = freq[i] / total;
+        sq_sum += (p - mean_freq) * (p - mean_freq);
+    }
+
+    double freq_sum = 0.0;
+    for (int i = 0; i < 256; i++)
+        freq_sum += freq[i] / total;
+    double freq_mean = freq_sum / 256.0;
+
+    sq_sum = 0.0;
+    for (int i = 0; i < 256; i++) {
+        double p = freq[i] / total;
+        sq_sum += (p - freq_mean) * (p - freq_mean);
+    }
+    double std_val = std::sqrt(sq_sum / 256.0);
+
+    return {std_val};  // returns a vector with the frequency for consistency
+}
+
+std::vector<double> extract_all_features(const std::vector<uint8_t>& byte_group) {
+    EntropyFeatures ef = extract_entropy_features(byte_group);
+    std::vector<double> ff = extract_frequency(byte_group);
+
+    return {ef.mean, ef.stddev, ef.max, ef.min, ff[0]};
+}
+
+using FeatureExtractor = std::function<std::vector<double>(const std::vector<uint8_t>&)>;
+
+std::vector<char> zstd_compress(const std::vector<uint8_t>& input) {
+    size_t max_dst_size = ZSTD_compressBound(input.size());   // worst-case output size
+    std::vector<char> output(max_dst_size);
+
+    size_t compressed_size = ZSTD_compress(output.data(), max_dst_size, input.data(), input.size(), 1);
+
+    if (ZSTD_isError(compressed_size))
+        throw std::runtime_error("ZSTD compression failed: " + std::string(ZSTD_getErrorName(compressed_size)));
+
+    output.resize(compressed_size);  // shrink to actual compressed size
+    return output;
+}
+
+
+/* clustering helpers and metrics to score entropy features */
+
+// euclidean distance between two feature vectors
+double euclidean_dist(const std::vector<double>& a, const std::vector<double>& b) {
+    double sum = 0.0;
+    for (size_t i = 0; i < a.size(); i++) {
+        double d = a[i] - b[i];
+        sum += d * d;
+    }
+    return std::sqrt(sum);
+}
+
+
+std::vector<int> hierarchical_cluster(const std::vector<std::vector<double>>& feature_matrix, int k) {
+    int n = static_cast<int>(feature_matrix.size());
+    if (k >= n) {
+        // Each point is its own cluster
+        std::vector<int> labels(n);
+        std::iota(labels.begin(), labels.end(), 0);  // fills with 0, 1, 2, ...
+        return labels;
+    }
+    // Start: each point is its own cluster
+    // cluster_members[i] = list of original point indices in cluster i
+    std::vector<std::vector<int>> cluster_members(n);
+    for (int i = 0; i < n; i++)
+        cluster_members[i] = { i };
+    std::vector<bool> active(n, true);  // tracks which clusters still exist
+    int current_clusters = n;
+    // Merge until we have k clusters
+    while (current_clusters > k) {
+        double best_dist = std::numeric_limits<double>::max();
+        int merge_a = -1, merge_b = -1;
+        // Find the two closest clusters (complete linkage = min of max pairwise distances)
+        for (int i = 0; i < n; i++) {
+            if (!active[i]) continue;
+            for (int j = i + 1; j < n; j++) {
+                if (!active[j]) continue;
+                // Complete linkage: max distance between any pair across the two clusters
+                double max_d = 0.0;
+                for (int pi : cluster_members[i]) {
+                    for (int pj : cluster_members[j]) {
+                        double d = euclidean_dist(feature_matrix[pi], feature_matrix[pj]);
+                        max_d = std::max(max_d, d);
+                    }
+                }
+                if (max_d < best_dist) {
+                    best_dist = max_d;
+                    merge_a = i;
+                    merge_b = j;
+                }
+            }
+        }
+        // Merge cluster merge_b into merge_a
+        for (int idx : cluster_members[merge_b])
+            cluster_members[merge_a].push_back(idx);
+        cluster_members[merge_b].clear();
+        active[merge_b] = false;
+        current_clusters--;
+    }
+    // Assign labels: each remaining cluster gets a label starting from 1
+    std::vector<int> labels(n, 0);
+    int label = 1;
+    for (int i = 0; i < n; i++) {
+        if (!active[i]) continue;
+        for (int idx : cluster_members[i])
+            labels[idx] = label;
+        label++;
+    }
+    return labels;
+}
+
+double silhouette_score(const std::vector<std::vector<double>>& X, const std::vector<int>& labels) {
+    int n = static_cast<int>(X.size());
+    std::set<int> unique_labels(labels.begin(), labels.end());
+    if (unique_labels.size() < 2 || unique_labels.size() >= static_cast<size_t>(n)) {
+        return -1.0;
+    }
+
+    double total = 0.0;
+    for (int i = 0; i < n; i++) {
+        // a(i) = mean distance to points in same cluster
+        // b(i) = min over other clusters of mean distance to that cluster
+        double a_i = 0.0;
+        int same_count = 0;
+        std::map<int, std::pair<double, int>> other;  // label -> (sum_dist, count)
+
+        for (int j = 0; j < n; j++) {
+            if (i == j) {
+                continue;
+            }
+            
+            double d = euclidean_dist(X[i], X[j]);
+            if (labels[j] == labels[i]) {
+                a_i += d;
+                same_count++;
+            } else {
+                other[labels[j]].first += d;
+                other[labels[j]].second++;
+            }
+        }
+        a_i = (same_count > 0) ? a_i / same_count : 0.0;
+
+        double b_i = std::numeric_limits<double>::max();
+        for (auto& [lab, p] : other)
+            b_i = std::min(b_i, p.first / p.second);
+
+        double s_i = (std::max(a_i, b_i) > 0)
+                     ? (b_i - a_i) / std::max(a_i, b_i)
+                     : 0.0;
+        total += s_i;
+    }
+    return total / n;
+}
+
+double davies_bouldin_score(const std::vector<std::vector<double>>& X, const std::vector<int>& labels) {
+    std::set<int> unique_labels(labels.begin(), labels.end());
+    int K = static_cast<int>(unique_labels.size());
+    if (K < 2) return -1.0;
+
+    int dim = static_cast<int>(X[0].size());
+
+    // Compute centroid and average distance to centroid for each cluster
+    std::map<int, std::vector<double>> centroids;
+    std::map<int, double> scatter;  // S_i = avg dist to centroid
+    std::map<int, int> counts;
+
+    for (int lab : unique_labels) {
+        centroids[lab].assign(dim, 0.0);
+        counts[lab] = 0;
+    }
+
+    for (size_t i = 0; i < X.size(); i++) {
+        int lab = labels[i];
+        counts[lab]++;
+        for (int d = 0; d < dim; d++)
+            centroids[lab][d] += X[i][d];
+    }
+    for (int lab : unique_labels)
+        for (int d = 0; d < dim; d++)
+            centroids[lab][d] /= counts[lab];
+
+    for (size_t i = 0; i < X.size(); i++) {
+        int lab = labels[i];
+        scatter[lab] += euclidean_dist(X[i], centroids[lab]);
+    }
+    for (int lab : unique_labels)
+        scatter[lab] /= counts[lab];
+
+    double db = 0.0;
+    for (int li : unique_labels) {
+        double worst = 0.0;
+        for (int lj : unique_labels) {
+            if (li == lj) continue;
+            double d_ij = euclidean_dist(centroids[li], centroids[lj]);
+            if (d_ij > 0)
+                worst = std::max(worst, (scatter[li] + scatter[lj]) / d_ij);
+        }
+        db += worst;
+    }
+    return db / K;
+}
+
+double calinski_harabasz_score(const std::vector<std::vector<double>>& X, const std::vector<int>& labels) {
+    int n = static_cast<int>(X.size());
+    int dim = static_cast<int>(X[0].size());
+    std::set<int> unique_labels(labels.begin(), labels.end());
+    int K = static_cast<int>(unique_labels.size());
+    if (K < 2 || K >= n) return -1.0;
+
+    // Overall centroid
+    std::vector<double> global_centroid(dim, 0.0);
+    for (auto& row : X)
+        for (int d = 0; d < dim; d++)
+            global_centroid[d] += row[d];
+    for (int d = 0; d < dim; d++)
+        global_centroid[d] /= n;
+
+    // Per-cluster centroids
+    std::map<int, std::vector<double>> centroids;
+    std::map<int, int> counts;
+    for (int lab : unique_labels) {
+        centroids[lab].assign(dim, 0.0);
+        counts[lab] = 0;
+    }
+    for (int i = 0; i < n; i++) {
+        int lab = labels[i];
+        counts[lab]++;
+        for (int d = 0; d < dim; d++)
+            centroids[lab][d] += X[i][d];
+    }
+    for (int lab : unique_labels)
+        for (int d = 0; d < dim; d++)
+            centroids[lab][d] /= counts[lab];
+
+    // Between-group dispersion (B) and within-group dispersion (W)
+    double B = 0.0, W = 0.0;
+    for (int lab : unique_labels) {
+        double dist = euclidean_dist(centroids[lab], global_centroid);
+        B += counts[lab] * dist * dist;
+    }
+    for (int i = 0; i < n; i++) {
+        double dist = euclidean_dist(X[i], centroids[labels[i]]);
+        W += dist * dist;
+    }
+
+    if (W == 0.0) return -1.0;
+    return (B / (K - 1)) / (W / (n - K));
+}
+
+double compute_dispersion(const std::vector<std::vector<double>>& X,
+                          const std::vector<int>& labels) {
+    std::set<int> unique_labs(labels.begin(), labels.end());
+    double total_disp = 0.0;
+
+    for (int c : unique_labs) {
+        // Gather points in this cluster
+        std::vector<std::vector<double>> cluster_pts;
+        for (size_t i = 0; i < X.size(); i++)
+            if (labels[i] == c)
+                cluster_pts.push_back(X[i]);
+
+        if (cluster_pts.empty()) continue;
+
+        int dim = static_cast<int>(cluster_pts[0].size());
+        // Compute centroid
+        std::vector<double> centroid(dim, 0.0);
+        for (auto& pt : cluster_pts)
+            for (int d = 0; d < dim; d++)
+                centroid[d] += pt[d];
+        for (int d = 0; d < dim; d++)
+            centroid[d] /= cluster_pts.size();
+
+        // Mean distance from each point to centroid
+        double sum_dist = 0.0;
+        for (auto& pt : cluster_pts)
+            sum_dist += euclidean_dist(pt, centroid);
+        total_disp += sum_dist / cluster_pts.size();
+    }
+    return total_disp;
+}
+
+double compute_gap_statistic(const std::vector<std::vector<double>>& feature_matrix, const std::vector<int>& labels_k, int k_val, int n_refs = 10) {
+    double actual_disp = compute_dispersion(feature_matrix, labels_k);
+
+    int n = static_cast<int>(feature_matrix.size());
+    int dim = static_cast<int>(feature_matrix[0].size());
+
+    // Find min/max per dimension
+    std::vector<double> col_min(dim, std::numeric_limits<double>::max());
+    std::vector<double> col_max(dim, std::numeric_limits<double>::lowest());
+    for (auto& row : feature_matrix) {
+        for (int d = 0; d < dim; d++) {
+            col_min[d] = std::min(col_min[d], row[d]);
+            col_max[d] = std::max(col_max[d], row[d]);
+        }
+    }
+
+    std::mt19937 rng(42);  // Mersenne Twister RNG, seeded with 42 for reproducibility
+
+    std::vector<double> random_disps;
+    for (int ref = 0; ref < n_refs; ref++) {
+        // Generate random reference data uniform in [col_min, col_max]
+        std::vector<std::vector<double>> random_ref(n, std::vector<double>(dim));
+        for (int i = 0; i < n; i++) {
+            for (int d = 0; d < dim; d++) {
+                std::uniform_real_distribution<double> dist(col_min[d], col_max[d]);
+                random_ref[i][d] = dist(rng);
+            }
+        }
+
+        // Cluster the random data
+        std::vector<int> ref_labels = hierarchical_cluster(random_ref, k_val);
+        double ref_disp = compute_dispersion(random_ref, ref_labels);
+        random_disps.push_back(ref_disp);
+    }
+
+    double mean_ref = std::accumulate(random_disps.begin(), random_disps.end(), 0.0) / random_disps.size();
+    return std::log(mean_ref) - std::log(actual_disp);
+}
+
+struct Array2D {
+    std::vector<uint8_t> data;
+    size_t rows;
+    size_t cols;
+
+    uint8_t& at(size_t r, size_t c) { 
+        return data[r * cols + c];
+    }
+    uint8_t  at(size_t r, size_t c) const {
+        return data[r * cols + c];
+    }
+};
+
+std::vector<Array2D> build_comp_list_from_clusters(const std::vector<std::vector<uint8_t>>& byte_groups, const std::vector<int>& labels) {
+    std::map<int, std::vector<int>> cluster_dict;
+    for (size_t i = 0; i < labels.size(); i++) {
+        cluster_dict[labels[i]].push_back(static_cast<int>(i));
+    }
+
+    std::vector<Array2D> comp_list;
+
+    for (auto& [lab, indices] : cluster_dict) {
+        if (indices.empty()) {
+            continue;
+        }
+
+        size_t min_len = std::numeric_limits<size_t>::max();
+        for (int idx : indices) {
+            min_len = std::min(min_len, byte_groups[idx].size());
+        }
+
+        Array2D arr;
+        arr.rows = indices.size();
+        arr.cols = min_len;
+        arr.data.assign(arr.rows * arr.cols, 0);
+
+        for (size_t row = 0; row < indices.size(); row++) {
+            int grp_i = indices[row];
+
+            for (size_t col = 0; col < min_len; col++) {
+                arr.at(row, col) = byte_groups[grp_i][col];
+            }
+        }
+        comp_list.push_back(std::move(arr));
+    }
+
+    return comp_list;
+}
+
+enum class FlattenOrder {
+    RowMajor,
+    ColMajor
+};
+
+std::pair<std::vector<std::vector<char>>, size_t> compress_data(const std::vector<Array2D>& data_list, FlattenOrder order = FlattenOrder::ColMajor) {
+
+    std::vector<std::vector<char>> compressed_chunks;
+    size_t total_size = 0;
+
+    for (const Array2D& arr : data_list) {
+        std::vector<uint8_t> flat(arr.rows * arr.cols);
+
+        if (order == FlattenOrder::ColMajor) {
+            size_t idx = 0;
+
+            for (size_t c = 0; c < arr.cols; c++) {
+                for (size_t r = 0; r < arr.rows; r++) {
+                    flat[idx++] = arr.at(r, c);
+                }
+            }
+        } else {
+            flat = arr.data;
+        }
+
+        std::vector<char> compressed = zstd_compress(flat);
+        total_size += compressed.size();
+        compressed_chunks.push_back(std::move(compressed));
+    }
+
+    return {compressed_chunks, total_size};
+}
+
+struct ResultRecord {
+    std::string dataset;
+    std::string input_mode;
+    std::string dtype;
+    int lane_width;
+    std::string feature_scenario;
+    int k;
+    double silhouette;
+    double davies_bouldin;
+    double calinski_harabasz;
+    double gap_stat;
+    std::string cluster_config;
+    std::string comp_tool;
+    size_t standard_size;
+    double standard_ratio;
+    size_t decomposed_size_col;
+    double decomposed_ratio_col;
+    size_t decomposed_size_row;
+    double decomposed_ratio_row;
+};
+
+void run_analysis(const std::string& folder_path, const std::string& input_mode, const std::string& dtype_str, int column_idx) {
+
+    if (!fs::is_directory(folder_path)) {
+        std::cerr << "Invalid folder: " << folder_path << "\n";
+        return;
+    }
+
+    auto info = get_dtype_info(dtype_str);
+    DType dtype = info.dtype;
+    int lane_width = info.lane_width;
+
+    std::vector<ResultRecord> results;
+
+    auto run_start = std::chrono::high_resolution_clock::now();
+
+    // Feature scenarios
+    std::map<std::string, FeatureExtractor> feature_scenarios = {
+        { "Entropy",      extract_entropy },
+        { "Entropy_Mean", extract_entropy_mean },
+        { "Entropy_Std",  extract_entropy_std },
+        { "Entropy_Max",  extract_entropy_max },
+        { "Entropy_Min",  extract_entropy_min },
+        { "Frequency",    extract_frequency },
+        { "All_Features", extract_all_features },
+    };
+
+    // Collect input files
+    std::vector<std::string> input_files;
+    for (auto& entry : fs::directory_iterator(folder_path)) {
+        std::string ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+
+        if (input_mode == "tsv" && ext == ".tsv")
+            input_files.push_back(entry.path().filename().string());
+        else if (input_mode == "raw" && (ext == ".bin" || ext == ".raw" || ext == ".dat"))
+            input_files.push_back(entry.path().filename().string());
+    }
+
+    if (input_files.empty()) {
+        std::cerr << "No input files found in " << folder_path << "\n";
+        return;
+    }
+
+    for (const auto& fname : input_files) {
+        auto ds_start = std::chrono::high_resolution_clock::now();
+
+        // Get dataset name (filename without extension)
+        std::string dataset_name = fs::path(fname).stem().string();
+        std::string fpath = (fs::path(folder_path) / fname).string();
+        std::cout << "Processing: " << dataset_name << "\n";
+
+        std::vector<double> numeric_vals;
+        try {
+            numeric_vals = load_numeric_values(fpath, input_mode, info.dtype, column_idx);
+        } catch (const std::exception& e) {
+            std::cerr << "Failed to load " << fname << ": " << e.what() << "\n";
+            continue;
+        }
+
+        // Convert numeric values to raw bytes
+        std::vector<uint8_t> arr;
+        if (info.dtype == DType::F32) {
+            std::vector<float> floats(numeric_vals.begin(), numeric_vals.end());
+            arr.resize(floats.size() * sizeof(float));
+            std::memcpy(arr.data(), floats.data(), arr.size());
+        } else {
+            arr.resize(numeric_vals.size() * sizeof(double));
+            std::memcpy(arr.data(), numeric_vals.data(), arr.size());
+        }
+
+        // Split into interleaved byte groups (stride of lane_width)
+        int stride = info.lane_width;
+        std::vector<std::vector<uint8_t>> byte_groups(stride);
+        for (size_t i = 0; i < arr.size(); i++)
+            byte_groups[i % stride].push_back(arr[i]);
+
+        // Standard compression: entire array as one chunk
+        Array2D entire;
+        entire.rows = 1;
+        entire.cols = arr.size();
+        entire.data = arr;
+        std::vector<Array2D> entire_list = { entire };
+
+        for (auto& [scenario_name, extractor] : feature_scenarios) {
+            // Build feature matrix
+            std::vector<std::vector<double>> feature_matrix;
+            for (auto& grp : byte_groups)
+                feature_matrix.push_back(extractor(grp));
+
+            if (feature_matrix.size() < 2) continue;
+
+            int max_k = std::min(4, static_cast<int>(feature_matrix.size()));
+
+            for (int k_val = 2; k_val <= max_k; k_val++) {
+                std::vector<int> labels_k = hierarchical_cluster(feature_matrix, k_val);
+
+                // Count unique labels
+                std::set<int> unique_labs(labels_k.begin(), labels_k.end());
+                int n_unique = static_cast<int>(unique_labs.size());
+                int n_pts = static_cast<int>(feature_matrix.size());
+
+                double sil = -1, db = -1, ch = -1, gap = -1;
+                if (n_unique >= 2 && n_unique < n_pts) {
+                    sil = silhouette_score(feature_matrix, labels_k);
+                    db  = davies_bouldin_score(feature_matrix, labels_k);
+                    ch  = calinski_harabasz_score(feature_matrix, labels_k);
+                    gap = compute_gap_statistic(feature_matrix, labels_k, k_val);
+                }
+
+                // Build cluster config string like "(1,2)|(3,4)"
+                std::map<int, std::vector<int>> cluster_groups;
+                for (size_t i = 0; i < labels_k.size(); i++)
+                    cluster_groups[labels_k[i]].push_back(static_cast<int>(i) + 1);
+
+                std::string cluster_str;
+                for (auto& [lab, members] : cluster_groups) {
+                    if (!cluster_str.empty()) cluster_str += "|";
+                    cluster_str += "(";
+                    for (size_t m = 0; m < members.size(); m++) {
+                        if (m > 0) cluster_str += ",";
+                        cluster_str += std::to_string(members[m]);
+                    }
+                    cluster_str += ")";
+                }
+
+                auto comp_list = build_comp_list_from_clusters(byte_groups, labels_k);
+
+                // Compression
+                auto [_, full_size]      = compress_data(entire_list, FlattenOrder::ColMajor);
+                auto [_2, dec_size_col]  = compress_data(comp_list,   FlattenOrder::ColMajor);
+                auto [_3, dec_size_row]  = compress_data(comp_list,   FlattenOrder::RowMajor);
+
+                results.push_back({
+                    dataset_name, input_mode, dtype_str, info.lane_width,
+                    scenario_name, k_val,
+                    sil, db, ch, gap,
+                    cluster_str, "zstd",
+                    full_size,    ratio_or_inf(arr.size(), full_size),
+                    dec_size_col, ratio_or_inf(arr.size(), dec_size_col),
+                    dec_size_row, ratio_or_inf(arr.size(), dec_size_row),
+                });
+            }
+        }
+
+        auto ds_end = std::chrono::high_resolution_clock::now();
+        double ds_sec = std::chrono::duration<double>(ds_end - ds_start).count();
+        std::cout << "Finished " << dataset_name << " in " << ds_sec << " seconds\n";
+    }
+
+    // Write CSV
+    std::string out_csv = (fs::path(folder_path) / "clustering_compression_results1.csv").string();
+    std::ofstream fout(out_csv);
+    fout << "Dataset,InputMode,DType,LaneWidth,FeatureScenario,k,"
+         << "Silhouette,DaviesBouldin,CalinskiHarabasz,GapStatistic,"
+         << "ClusterConfig,CompressionTool,"
+         << "StandardSize(B),StandardRatio,"
+         << "DecomposedSize(B)_ColOrder,DecomposedRatio_ColOrder,"
+         << "DecomposedSize(B)_RowOrder,DecomposedRatio_RowOrder\n";
+
+    for (auto& r : results) {
+        fout << r.dataset << "," << r.input_mode << "," << r.dtype << ","
+             << r.lane_width << "," << r.feature_scenario << "," << r.k << ","
+             << r.silhouette << "," << r.davies_bouldin << ","
+             << r.calinski_harabasz << "," << r.gap_stat << ","
+             << r.cluster_config << "," << r.comp_tool << ","
+             << r.standard_size << "," << r.standard_ratio << ","
+             << r.decomposed_size_col << "," << r.decomposed_ratio_col << ","
+             << r.decomposed_size_row << "," << r.decomposed_ratio_row << "\n";
+    }
+
+    auto run_end = std::chrono::high_resolution_clock::now();
+    double total_sec = std::chrono::duration<double>(run_end - run_start).count();
+    std::cout << "Total runtime: " << total_sec << " seconds\n";
+    std::cout << "Results saved to: " << out_csv << "\n";
+}
+
+int main(int argc, char* argv[]) {
+    std::string folder;
+    std::string input_mode = DEFAULT_INPUT_MODE;
+    std::string dtype      = DEFAULT_DTYPE;
+    int column_idx         = DEFAULT_COLUMN_IDX;
+
+    // Simple argument parsing: expects pairs like -f /path -i tsv -d f32 -c 1
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        if ((arg == "-f" || arg == "--folder") && i + 1 < argc)
+            folder = argv[++i];        // ++i advances to the next argument (the value)
+        else if ((arg == "-i" || arg == "--input_mode") && i + 1 < argc)
+            input_mode = argv[++i];
+        else if ((arg == "-d" || arg == "--dtype") && i + 1 < argc)
+            dtype = argv[++i];
+        else if ((arg == "-c" || arg == "--column_idx") && i + 1 < argc)
+            column_idx = std::stoi(argv[++i]);  // string to int
+        else {
+            std::cerr << "Usage: clustering -f <folder> [-i tsv|raw] [-d f32|f64] [-c col]\n";
+            return 1;
+        }
+    }
+
+    if (folder.empty()) {
+        std::cerr << "Error: -f/--folder is required.\n";
+        return 1;
+    }
+
+    run_analysis(folder, input_mode, dtype, column_idx);
+    return 0;
+}

@@ -33,13 +33,13 @@ const std::string DEFAULT_INPUT_MODE = "tsv";   // "tsv" or "raw"
 const std::string DEFAULT_DTYPE = "f32";        // "f32" or "f64"
 const int DEFAULT_COLUMN_IDX = 1;               // used only for tsv
 
-enum DTypeKind {
+enum DType {
     F32,
     F64
 };
 
 struct DTypeInfo {
-    DTypeKind dtype;
+    DType dtype;
     int lane_width;
 };
 
@@ -55,7 +55,7 @@ DTypeInfo get_dtype_info(const std::string& dtype_str) {
     throw std::invalid_argument("Use 'f32' or 'f64'");
 }
 
-std::vector<double> load_numeric_values(const std::string& fpath, const std::string& input_mode, DTypeKind dtype, int column_idx) {
+std::vector<double> load_numeric_values(const std::string& fpath, const std::string& input_mode, DType dtype, int column_idx) {
     std::vector<double> values;
 
     if (input_mode == "tsv") {
@@ -635,8 +635,6 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
     }
 
     auto info = get_dtype_info(dtype_str);
-    DTypeKind dtype = info.dtype;
-    int lane_width = info.lane_width;
 
     std::vector<ResultRecord> results;
 
@@ -791,7 +789,7 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
              << r.lane_width << "," << r.feature_scenario << "," << r.k << ","
              << r.silhouette << "," << r.davies_bouldin << ","
              << r.calinski_harabasz << "," << r.gap_stat << ","
-             << r.cluster_config << "," << r.comp_tool << ","
+             << "\"" << r.cluster_config << "\"," << r.comp_tool << ","
              << r.standard_size << "," << r.standard_ratio << ","
              << r.decomposed_size_col << "," << r.decomposed_ratio_col << ","
              << r.decomposed_size_row << "," << r.decomposed_ratio_row << "\n";

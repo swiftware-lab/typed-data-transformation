@@ -21,10 +21,177 @@
 #include <vector>
 
 #include <zstd.h>
+#include <mlpack/methods/kmeans/kmeans.hpp>
+
+// scipy linkage(method='complete') via fastcluster + fcluster(maxclust)
+#define NO_INCLUDE_FENV
+#define fc_isnan(X) ((X) != (X))
+#include "fastcluster.cpp"
+
+namespace {
+
+class linkage_output {
+    t_float* Z;
+
+public:
+    explicit linkage_output(t_float* Z_) : Z(Z_) {}
+
+    void append(t_index node1, t_index node2, t_float dist, t_float size) {
+        if (node1 < node2) {
+            *(Z++) = static_cast<t_float>(node1);
+            *(Z++) = static_cast<t_float>(node2);
+        } else {
+            *(Z++) = static_cast<t_float>(node2);
+            *(Z++) = static_cast<t_float>(node1);
+        }
+        *(Z++) = dist;
+        *(Z++) = size;
+    }
+};
+
+template <const bool sorted>
+void generate_SciPy_dendrogram(t_float* const Z, cluster_result& Z2, const t_index N) {
+    t_float* const Z_base = Z;
+#define size_(r_) (((r_) < N) ? 1 : Z_base[static_cast<std::ptrdiff_t>((r_) - N) * 4 + 3])
+
+    union_find nodes(sorted ? 0 : N);
+    if (!sorted) {
+        std::stable_sort(Z2[0], Z2[N - 1]);
+    }
+
+    linkage_output output(Z);
+    t_index node1, node2;
+
+    for (node const* NN = Z2[0]; NN != Z2[N - 1]; ++NN) {
+        if (sorted) {
+            node1 = NN->node1;
+            node2 = NN->node2;
+        } else {
+            node1 = nodes.Find(NN->node1);
+            node2 = nodes.Find(NN->node2);
+            nodes.Union(node1, node2);
+        }
+        output.append(node1, node2, NN->dist, size_(node1) + size_(node2));
+    }
+
+#undef size_
+}
+
+std::vector<t_float> pdist_condensed_euclidean(const std::vector<std::vector<double>>& X) {
+    const t_index n = static_cast<t_index>(X.size());
+    if (n < 2) {
+        return {};
+    }
+
+    const size_t dim = X[0].size();
+    std::vector<t_float> D(static_cast<size_t>(n) * (n - 1) / 2);
+    size_t idx = 0;
+
+    for (t_index i = 0; i < n; i++) {
+        for (t_index j = i + 1; j < n; j++) {
+            double sum_sq = 0.0;
+            for (size_t d = 0; d < dim; d++) {
+                const double diff = X[i][d] - X[j][d];
+                sum_sq += diff * diff;
+            }
+            D[idx++] = static_cast<t_float>(std::sqrt(sum_sq));
+        }
+    }
+
+    return D;
+}
+
+std::vector<std::array<double, 4>> linkage_complete(const std::vector<std::vector<double>>& X) {
+    const t_index N = static_cast<t_index>(X.size());
+    if (N < 2) {
+        throw std::runtime_error("linkage requires at least two points");
+    }
+
+    std::vector<t_float> D = pdist_condensed_euclidean(X);
+    cluster_result Z2(N - 1);
+    NN_chain_core<METHOD_METR_COMPLETE, t_index>(N, D.data(), nullptr, Z2);
+
+    std::vector<t_float> Zflat(static_cast<size_t>(N - 1) * 4);
+    generate_SciPy_dendrogram<true>(Zflat.data(), Z2, N);
+
+    std::vector<std::array<double, 4>> Z(N - 1);
+    for (t_index i = 0; i < N - 1; i++) {
+        Z[i] = {Zflat[4 * i], Zflat[4 * i + 1], Zflat[4 * i + 2], Zflat[4 * i + 3]};
+    }
+    return Z;
+}
+
+std::vector<int> fcluster_maxclust(const std::vector<std::array<double, 4>>& Z, int k, int n) {
+    const int merges = std::min(n - k, static_cast<int>(Z.size()));
+    std::vector<int> parent(2 * n - 1);
+
+    for (int i = 0; i < 2 * n - 1; i++) {
+        parent[i] = i;
+    }
+
+    auto find = [&](int x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    };
+
+    auto unite = [&](int a, int b) {
+        const int ra = find(a);
+        const int rb = find(b);
+        if (ra != rb) {
+            parent[rb] = ra;
+        }
+    };
+
+    for (int i = 0; i < merges; i++) {
+        const int a = static_cast<int>(Z[i][0]);
+        const int b = static_cast<int>(Z[i][1]);
+        const int new_node = n + i;
+        parent[new_node] = new_node;
+        unite(new_node, a);
+        unite(new_node, b);
+    }
+
+    std::vector<int> labels(n);
+    std::vector<int> root_to_label(2 * n - 1, 0);
+    int next_label = 1;
+
+    for (int i = 0; i < n; i++) {
+        const int r = find(i);
+        if (root_to_label[r] == 0) {
+            root_to_label[r] = next_label++;
+        }
+        labels[i] = root_to_label[r];
+    }
+
+    return labels;
+}
+
+std::vector<int> scipy_fcluster_complete(const std::vector<std::vector<double>>& feature_matrix, int k) {
+    const int n = static_cast<int>(feature_matrix.size());
+    if (n == 0) {
+        return {};
+    }
+    if (k >= n) {
+        std::vector<int> labels(n);
+        for (int i = 0; i < n; i++) {
+            labels[i] = i + 1;
+        }
+        return labels;
+    }
+
+    const auto Z = linkage_complete(feature_matrix);
+    return fcluster_maxclust(Z, k, n);
+}
+
+}  // namespace
 
 namespace fs = std::filesystem;
 
 double ratio_or_inf(size_t orig_size, size_t comp_size) {
+    if (comp_size == 0) return std::numeric_limits<double>::infinity();
     return static_cast<double>(orig_size) / comp_size;
 }
 
@@ -197,28 +364,16 @@ std::vector<double> extract_frequency(const std::vector<uint8_t>& byte_group) {
         freq[b]++;
 
     double total = static_cast<double>(byte_group.size());
+    double freq_mean = 1.0 / 256.0;
 
-    // compute the frequency of each byte value
-    double mean_freq = 1.0 / 256.0;
     double sq_sum = 0.0;
-    for (int i = 0; i < 256; i++) {
-        double p = freq[i] / total;
-        sq_sum += (p - mean_freq) * (p - mean_freq);
-    }
-
-    double freq_sum = 0.0;
-    for (int i = 0; i < 256; i++)
-        freq_sum += freq[i] / total;
-    double freq_mean = freq_sum / 256.0;
-
-    sq_sum = 0.0;
     for (int i = 0; i < 256; i++) {
         double p = freq[i] / total;
         sq_sum += (p - freq_mean) * (p - freq_mean);
     }
     double std_val = std::sqrt(sq_sum / 256.0);
 
-    return {std_val};  // returns a vector with the frequency for consistency
+    return {std_val};
 }
 
 std::vector<double> extract_all_features(const std::vector<uint8_t>& byte_group) {
@@ -234,7 +389,7 @@ std::vector<char> zstd_compress(const std::vector<uint8_t>& input) {
     size_t max_dst_size = ZSTD_compressBound(input.size());   // worst-case output size
     std::vector<char> output(max_dst_size);
 
-    size_t compressed_size = ZSTD_compress(output.data(), max_dst_size, input.data(), input.size(), 1);
+    size_t compressed_size = ZSTD_compress(output.data(), max_dst_size, input.data(), input.size(), 3);
 
     if (ZSTD_isError(compressed_size))
         throw std::runtime_error("ZSTD compression failed: " + std::string(ZSTD_getErrorName(compressed_size)));
@@ -257,62 +412,9 @@ double euclidean_dist(const std::vector<double>& a, const std::vector<double>& b
 }
 
 
-std::vector<int> hierarchical_cluster(const std::vector<std::vector<double>>& feature_matrix, int k) {
-    int n = static_cast<int>(feature_matrix.size());
-    if (k >= n) {
-        // Each point is its own cluster
-        std::vector<int> labels(n);
-        std::iota(labels.begin(), labels.end(), 0);  // fills with 0, 1, 2, ...
-        return labels;
-    }
-    // Start: each point is its own cluster
-    // cluster_members[i] = list of original point indices in cluster i
-    std::vector<std::vector<int>> cluster_members(n);
-    for (int i = 0; i < n; i++)
-        cluster_members[i] = { i };
-    std::vector<bool> active(n, true);  // tracks which clusters still exist
-    int current_clusters = n;
-    // Merge until we have k clusters
-    while (current_clusters > k) {
-        double best_dist = std::numeric_limits<double>::max();
-        int merge_a = -1, merge_b = -1;
-        // Find the two closest clusters (complete linkage = min of max pairwise distances)
-        for (int i = 0; i < n; i++) {
-            if (!active[i]) continue;
-            for (int j = i + 1; j < n; j++) {
-                if (!active[j]) continue;
-                // Complete linkage: max distance between any pair across the two clusters
-                double max_d = 0.0;
-                for (int pi : cluster_members[i]) {
-                    for (int pj : cluster_members[j]) {
-                        double d = euclidean_dist(feature_matrix[pi], feature_matrix[pj]);
-                        max_d = std::max(max_d, d);
-                    }
-                }
-                if (max_d < best_dist) {
-                    best_dist = max_d;
-                    merge_a = i;
-                    merge_b = j;
-                }
-            }
-        }
-        // Merge cluster merge_b into merge_a
-        for (int idx : cluster_members[merge_b])
-            cluster_members[merge_a].push_back(idx);
-        cluster_members[merge_b].clear();
-        active[merge_b] = false;
-        current_clusters--;
-    }
-    // Assign labels: each remaining cluster gets a label starting from 1
-    std::vector<int> labels(n, 0);
-    int label = 1;
-    for (int i = 0; i < n; i++) {
-        if (!active[i]) continue;
-        for (int idx : cluster_members[i])
-            labels[idx] = label;
-        label++;
-    }
-    return labels;
+// scipy linkage(method='complete') + fcluster(criterion='maxclust') — matches clustering-p.py
+static std::vector<int> hierarchical_cluster(const std::vector<std::vector<double>>& feature_matrix, int k) {
+    return scipy_fcluster_complete(feature_matrix, k);
 }
 
 double silhouette_score(const std::vector<std::vector<double>>& X, const std::vector<int>& labels) {
@@ -344,7 +446,12 @@ double silhouette_score(const std::vector<std::vector<double>>& X, const std::ve
                 other[labels[j]].second++;
             }
         }
-        a_i = (same_count > 0) ? a_i / same_count : 0.0;
+        if (same_count == 0) {
+            // singleton cluster: silhouette is 0 by convention (matches sklearn)
+            total += 0.0;
+            continue;
+        }
+        a_i /= same_count;
 
         double b_i = std::numeric_limits<double>::max();
         for (auto& [lab, p] : other)
@@ -514,13 +621,26 @@ double compute_gap_statistic(const std::vector<std::vector<double>>& feature_mat
             }
         }
 
-        // Cluster the random data
-        std::vector<int> ref_labels = hierarchical_cluster(random_ref, k_val);
+        // cluster the random data using kmeans
+        arma::mat ref_mat(dim, n);
+        for (int i = 0; i < n; i++)
+            for (int d = 0; d < dim; d++)
+                ref_mat(d, i) = random_ref[i][d];
+
+        arma::Row<size_t> arma_labels;
+        mlpack::KMeans<> km;
+        km.Cluster(ref_mat, static_cast<size_t>(k_val), arma_labels);
+
+        std::vector<int> ref_labels(n);
+        for (int i = 0; i < n; i++)
+            ref_labels[i] = static_cast<int>(arma_labels[i]);
+
         double ref_disp = compute_dispersion(random_ref, ref_labels);
         random_disps.push_back(ref_disp);
     }
 
     double mean_ref = std::accumulate(random_disps.begin(), random_disps.end(), 0.0) / random_disps.size();
+    if (actual_disp <= 0.0 || mean_ref <= 0.0) return -1.0;
     return std::log(mean_ref) - std::log(actual_disp);
 }
 
@@ -716,7 +836,7 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
 
             if (feature_matrix.size() < 2) continue;
 
-            int max_k = std::min(4, static_cast<int>(feature_matrix.size()));
+            int max_k = std::min(stride, static_cast<int>(feature_matrix.size()));
 
             for (int k_val = 2; k_val <= max_k; k_val++) {
                 std::vector<int> labels_k = hierarchical_cluster(feature_matrix, k_val);
@@ -727,7 +847,12 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
                 int n_pts = static_cast<int>(feature_matrix.size());
 
                 double sil = -1, db = -1, ch = -1, gap = -1;
-                if (n_unique >= 2 && n_unique < n_pts) {
+                bool degenerate = true;
+                for (size_t fi = 1; fi < feature_matrix.size() && degenerate; fi++)
+                    if (feature_matrix[fi] != feature_matrix[0])
+                        degenerate = false;
+
+                if (!degenerate && n_unique >= 2 && n_unique < n_pts) {
                     sil = silhouette_score(feature_matrix, labels_k);
                     db  = davies_bouldin_score(feature_matrix, labels_k);
                     ch  = calinski_harabasz_score(feature_matrix, labels_k);
@@ -775,7 +900,7 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
     }
 
     // Write CSV
-    std::string out_csv = (fs::path(folder_path) / "clustering_compression_results1.csv").string();
+    std::string out_csv = (fs::path(folder_path) / "clustering_compression_results_cpp.csv").string();
     std::ofstream fout(out_csv);
     fout << "Dataset,InputMode,DType,LaneWidth,FeatureScenario,k,"
          << "Silhouette,DaviesBouldin,CalinskiHarabasz,GapStatistic,"

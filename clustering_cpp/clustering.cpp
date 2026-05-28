@@ -23,7 +23,9 @@
 #include <zstd.h>
 #include <mlpack/methods/kmeans/kmeans.hpp>
 
-// scipy linkage(method='complete') via fastcluster + fcluster(maxclust)
+#include "clustering_pick.hpp"
+
+// scipy linkage via fastcluster + fcluster(maxclust)
 #define NO_INCLUDE_FENV
 #define fc_isnan(X) ((X) != (X))
 #include "fastcluster.cpp"
@@ -747,6 +749,153 @@ struct ResultRecord {
     double decomposed_ratio_row;
 };
 
+// TDT dynamic clustering pick
+
+namespace {
+
+std::string labels_to_clustering_json(const std::vector<int>& labels) {
+    std::map<int, std::vector<int>> cluster_groups;
+    for (size_t i = 0; i < labels.size(); i++) {
+        cluster_groups[labels[i]].push_back(static_cast<int>(i));
+    }
+
+    std::string inner;
+    for (const auto& [lab, members] : cluster_groups) {
+        (void)lab;
+        if (!inner.empty()) {
+            inner += ",";
+        }
+        inner += "[";
+        for (size_t m = 0; m < members.size(); m++) {
+            if (m > 0) {
+                inner += ",";
+            }
+            inner += std::to_string(members[m]);
+        }
+        inner += "]";
+    }
+    return "[" + inner + "]";
+}
+
+std::vector<std::vector<int>> labels_to_clusters(const std::vector<int>& labels) {
+    std::map<int, std::vector<int>> cluster_groups;
+    for (size_t i = 0; i < labels.size(); i++) {
+        cluster_groups[labels[i]].push_back(static_cast<int>(i));
+    }
+    std::vector<std::vector<int>> clusters;
+    clusters.reserve(cluster_groups.size());
+    for (const auto& [lab, members] : cluster_groups) {
+        (void)lab;
+        clusters.push_back(members);
+    }
+    return clusters;
+}
+
+bool feature_matrix_degenerate(const std::vector<std::vector<double>>& feature_matrix) {
+    if (feature_matrix.size() < 2) {
+        return true;
+    }
+    for (size_t i = 1; i < feature_matrix.size(); i++) {
+        if (feature_matrix[i] != feature_matrix[0]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+TdtClusterPickResult pick_clustering_paper(const uint8_t* raw, size_t num_bytes, int lane_width) {
+    const auto t0 = std::chrono::high_resolution_clock::now();
+
+    TdtClusterPickResult out;
+    if (raw == nullptr || num_bytes == 0 || lane_width < 2) {
+        out.metric = "invalid";
+        return out;
+    }
+
+    const bool use_gap = (lane_width == 8);
+    out.metric = use_gap ? "gap" : "davies_bouldin";
+
+    // for faster dynamic picking, computes features/clustering on 30% of the input
+    constexpr double kClusterSampleFraction = 0.3;
+    size_t sample_num_bytes = static_cast<size_t>(static_cast<double>(num_bytes) * kClusterSampleFraction);
+    sample_num_bytes = std::max(sample_num_bytes, static_cast<size_t>(lane_width));
+    sample_num_bytes = std::min(sample_num_bytes, num_bytes);
+
+    std::vector<std::vector<uint8_t>> byte_groups(static_cast<size_t>(lane_width));
+    for (size_t i = 0; i < sample_num_bytes; i++) {
+        byte_groups[i % static_cast<size_t>(lane_width)].push_back(raw[i]);
+    }
+
+    std::vector<std::vector<double>> feature_matrix;
+    feature_matrix.reserve(byte_groups.size());
+    for (const auto& grp : byte_groups) {
+        feature_matrix.push_back(extract_all_features(grp));
+    }
+
+    if (feature_matrix.size() < 2) {
+        out.clusters = {{0}};
+        out.clustering_json = "[[0]]";
+        out.k = 1;
+        out.score = -1.0;
+        const auto t1 = std::chrono::high_resolution_clock::now();
+        out.cluster_seconds = std::chrono::duration<double>(t1 - t0).count();
+        return out;
+    }
+
+    const int max_k = std::min(lane_width, static_cast<int>(feature_matrix.size()));
+    const bool degenerate = feature_matrix_degenerate(feature_matrix);
+
+    std::vector<int> best_labels;
+    int best_k = 2;
+    double best_score = use_gap ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+
+    for (int k_val = 2; k_val <= max_k; k_val++) {
+        const std::vector<int> labels_k = hierarchical_cluster(feature_matrix, k_val);
+        const std::set<int> unique_labs(labels_k.begin(), labels_k.end());
+        const int n_unique = static_cast<int>(unique_labs.size());
+        const int n_pts = static_cast<int>(feature_matrix.size());
+
+        if (degenerate || n_unique < 2 || n_unique >= n_pts) {
+            continue;
+        }
+
+        if (use_gap) {
+            const double gap = compute_gap_statistic(feature_matrix, labels_k, k_val);
+            if (gap > best_score) {
+                best_score = gap;
+                best_k = k_val;
+                best_labels = labels_k;
+            }
+        } else {
+            const double db = davies_bouldin_score(feature_matrix, labels_k);
+            if (db >= 0.0 && db < best_score) {
+                best_score = db;
+                best_k = k_val;
+                best_labels = labels_k;
+            }
+        }
+    }
+
+    if (best_labels.empty()) {
+        best_labels.assign(static_cast<size_t>(lane_width), 1);
+        best_k = 1;
+        best_score = -1.0;
+    }
+
+    out.clusters = labels_to_clusters(best_labels);
+    out.clustering_json = labels_to_clustering_json(best_labels);
+    out.k = best_k;
+    out.score = best_score;
+
+    const auto t1 = std::chrono::high_resolution_clock::now();
+    out.cluster_seconds = std::chrono::duration<double>(t1 - t0).count();
+    return out;
+}
+
+#ifndef CLUSTERING_AS_LIBRARY
+
 void run_analysis(const std::string& folder_path, const std::string& input_mode, const std::string& dtype_str, int column_idx) {
 
     if (!fs::is_directory(folder_path)) {
@@ -859,21 +1008,22 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
                     gap = compute_gap_statistic(feature_matrix, labels_k, k_val);
                 }
 
-                // Build cluster config string like "(1,2)|(3,4)"
+                // Build cluster config string like "[1,2],[3,4]"
                 std::map<int, std::vector<int>> cluster_groups;
                 for (size_t i = 0; i < labels_k.size(); i++)
-                    cluster_groups[labels_k[i]].push_back(static_cast<int>(i) + 1);
+                    cluster_groups[labels_k[i]].push_back(static_cast<int>(i));
 
                 std::string cluster_str;
                 for (auto& [lab, members] : cluster_groups) {
-                    if (!cluster_str.empty()) cluster_str += "|";
-                    cluster_str += "(";
+                    if (!cluster_str.empty()) cluster_str += ",";
+                    cluster_str += "[";
                     for (size_t m = 0; m < members.size(); m++) {
                         if (m > 0) cluster_str += ",";
                         cluster_str += std::to_string(members[m]);
                     }
-                    cluster_str += ")";
+                    cluster_str += "]";
                 }
+                cluster_str = "[" + cluster_str + "]";
 
                 auto comp_list = build_comp_list_from_clusters(byte_groups, labels_k);
 
@@ -957,3 +1107,5 @@ int main(int argc, char* argv[]) {
     run_analysis(folder, input_mode, dtype, column_idx);
     return 0;
 }
+
+#endif  // CLUSTERING_AS_LIBRARY

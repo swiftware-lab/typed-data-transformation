@@ -805,7 +805,7 @@ bool feature_matrix_degenerate(const std::vector<std::vector<double>>& feature_m
 
 }  // namespace
 
-TdtClusterPickResult pick_clustering_paper(const uint8_t* raw, size_t num_bytes, int lane_width) {
+TdtClusterPickResult pick_clustering(const uint8_t* raw, size_t num_bytes, int lane_width) {
     const auto t0 = std::chrono::high_resolution_clock::now();
 
     TdtClusterPickResult out;

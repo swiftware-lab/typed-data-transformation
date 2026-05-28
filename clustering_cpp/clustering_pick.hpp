@@ -14,4 +14,4 @@ struct TdtClusterPickResult {
 };
 
 // all_features + min Davies-Bouldin (4-byte lanes) or max Gap score(8-byte lanes)
-TdtClusterPickResult pick_clustering_paper(const uint8_t* raw, size_t num_bytes, int lane_width);
+TdtClusterPickResult pick_clustering(const uint8_t* raw, size_t num_bytes, int lane_width);

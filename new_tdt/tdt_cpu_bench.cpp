@@ -324,7 +324,7 @@ static std::vector<std::vector<Cluster>> resolve_clusterings_for_run(
     ClusteringRunInfo& run_info) {
     if (cluster_mode == "dynamic") {
         run_info.mode = "dynamic";
-        const TdtClusterPickResult picked = pick_clustering_paper(raw_ptr, total_bytes, static_cast<int>(type_width));
+        const TdtClusterPickResult picked = pick_clustering(raw_ptr, total_bytes, static_cast<int>(type_width));
         run_info.cluster_seconds = picked.cluster_seconds;
         run_info.metric = picked.metric;
         run_info.k = picked.k;

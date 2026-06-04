@@ -7,6 +7,8 @@
 #include <vector>
 #include <fstream>
 #include <stdexcept>
+#include <sstream>
+#include <string>
 
 template <typename T>
 std::vector<T> load_sdrbench_file(const std::string& filepath) {
@@ -35,6 +37,31 @@ std::vector<T> load_sdrbench_file(const std::string& filepath) {
     // Direct binary read into the vector's contiguous memory
     if (!file.read(reinterpret_cast<char*>(data.data()), file_size)) {
         throw std::runtime_error("Failed to read data from: " + filepath);
+    }
+
+    return data;
+}
+
+template <typename T>
+std::vector<T> loadTSVDataset(const std::string& filePath) {
+    std::vector<T> data;
+    std::ifstream file(filePath);
+    if (!file.is_open()) {
+        throw std::runtime_error("Could not open file: " + filePath);
+    }
+
+    std::string line;
+    while (std::getline(file, line)) {
+        std::stringstream ss(line);
+        std::string value;
+        std::getline(ss, value, '\t'); // skip first column
+        while (std::getline(ss, value, '\t')) {
+            data.push_back(static_cast<T>(std::stod(value)));
+        }
+    }
+
+    if (data.empty()) {
+        throw std::runtime_error("No data loaded from TSV: " + filePath);
     }
 
     return data;

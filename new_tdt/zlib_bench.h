@@ -12,7 +12,7 @@
 #ifdef HAVE_ZLIB
 #include <zlib.h>
 
-inline MethodResult run_zlib_standalone(const uint8_t* raw_ptr, size_t total_bytes, int level = Z_BEST_SPEED) {
+inline MethodResult run_zlib_standalone(const uint8_t* raw_ptr, size_t total_bytes, int level = 9) {
     auto s = std::chrono::high_resolution_clock::now();
 
     uLongf out_capacity = compressBound(static_cast<uLong>(total_bytes));
@@ -41,7 +41,7 @@ inline MethodResult run_zlib_standalone(const uint8_t* raw_ptr, size_t total_byt
 }
 
 // zlib API has no built-in native MT mode; keep a named fallback baseline.
-inline MethodResult run_zlib_native_mt(const uint8_t* raw_ptr, size_t total_bytes, int workers, int level = Z_BEST_SPEED) {
+inline MethodResult run_zlib_native_mt(const uint8_t* raw_ptr, size_t total_bytes, int workers, int level = 9) {
     (void)workers;
     MethodResult r = run_zlib_standalone(raw_ptr, total_bytes, level);
     r.method_name = "Zlib Native MT(FB)";

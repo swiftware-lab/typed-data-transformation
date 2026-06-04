@@ -47,6 +47,10 @@ struct ClusteringRunInfo {
     std::string metric;
     int k = 0;
     double score = -1.0;
+    double sample_seconds = 0.0;
+    double feature_seconds = 0.0;
+    double hierarchical_seconds = 0.0;
+    double metric_seconds = 0.0;
 };
 
 static bool starts_with_dash(const std::string& s) {
@@ -326,6 +330,10 @@ static std::vector<std::vector<Cluster>> resolve_clusterings_for_run(
         run_info.mode = "dynamic";
         const TdtClusterPickResult picked = pick_clustering(raw_ptr, total_bytes, static_cast<int>(type_width));
         run_info.cluster_seconds = picked.cluster_seconds;
+        run_info.sample_seconds = picked.sample_seconds;
+        run_info.feature_seconds = picked.feature_seconds;
+        run_info.hierarchical_seconds = picked.hierarchical_seconds;
+        run_info.metric_seconds = picked.metric_seconds;
         run_info.metric = picked.metric;
         run_info.k = picked.k;
         run_info.score = picked.score;
@@ -368,7 +376,7 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
     size_t num_blocks = data_elements / block_size;
     double original_mb = static_cast<double>(total_bytes) / (1024 * 1024);
 
-    std::cout << std::fixed << std::setprecision(2);
+    std::cout << std::fixed << std::setprecision(6);
     std::cout << "\n========================================================\n";
     std::cout << "Benchmark: " << name << "\n";
     std::cout << "Data: " << original_mb << " MB (" << total_bytes << " bytes)"
@@ -376,7 +384,7 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
               << " | Type Width: " << type_width << " bytes\n";
     std::cout << "Threads: " << thread_count << "\n";
     if (run_info.mode == "dynamic") {
-        std::cout << "Clustering time: " << run_info.cluster_seconds << "s\n";
+        std::cout << "Clustering time: " << run_info.cluster_seconds << "s (sample: " << run_info.sample_seconds << "s, feature: " << run_info.feature_seconds << "s, hierarchical: " << run_info.hierarchical_seconds << "s, metric: " << run_info.metric_seconds << "s)\n";
     } else {
         std::cout << "Clustering: " << run_info.mode << " (config from -c)\n";
     }
@@ -624,9 +632,12 @@ int main(int argc, char** argv) {
                                  : (data_type == "f32") ? sizeof(float)
                                                         : sizeof(double);
 
+        const std::string ext = std::filesystem::path(filepath).extension().string();
+        bool is_tsv = ext == ".tsv" || ext == ".TSV";
+
         if (data_type == "f16") {
             std::vector<uint16_t> data;
-            data = load_sdrbench_file<uint16_t>(filepath);
+            data = is_tsv ? loadTSVDataset<uint16_t>(filepath) : load_sdrbench_file<uint16_t>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(uint16_t);
             const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
             const size_t total_bytes = data.size() * sizeof(uint16_t);
@@ -638,7 +649,7 @@ int main(int argc, char** argv) {
             }
         } else if (data_type == "f32"){
             std::vector<float> data;
-            data = load_sdrbench_file<float>(filepath);
+            data = is_tsv ? loadTSVDataset<float>(filepath) : load_sdrbench_file<float>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(float);
             const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
             const size_t total_bytes = data.size() * sizeof(float);
@@ -650,7 +661,7 @@ int main(int argc, char** argv) {
             }
         } else if (data_type == "f64") {
             std::vector<double> data;
-            data = load_sdrbench_file<double>(filepath);
+            data = is_tsv ? loadTSVDataset<double>(filepath) : load_sdrbench_file<double>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(double);
             const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
             const size_t total_bytes = data.size() * sizeof(double);
@@ -663,7 +674,7 @@ int main(int argc, char** argv) {
         } else {
             throw std::runtime_error("Unsupported dataset type: " + data_type);
         }
-    }else if (filepath == "RANDOM"){
+    } else if (filepath == "RANDOM"){
         const std::string data_type = data_type_override.empty() ? "f32" : data_type_override;
         const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
         const size_t type_width = (data_type == "f16") ? sizeof(uint16_t)

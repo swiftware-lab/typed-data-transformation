@@ -37,10 +37,14 @@ find_path(FPZIP_INCLUDE_DIR NAMES fpzip.h)
 find_library(ZFP_LIBRARY NAMES zfp)
 find_path(ZFP_INCLUDE_DIR NAMES zfp.h)
 
-add_library(clustering_for_tdt OBJECT
-    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering.cpp
+set(CLUSTERING_CORE_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_features.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_hierarchical.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_metrics.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_pick.cpp
 )
-target_compile_definitions(clustering_for_tdt PRIVATE CLUSTERING_AS_LIBRARY)
+
+add_library(clustering_for_tdt OBJECT ${CLUSTERING_CORE_SOURCES})
 target_include_directories(clustering_for_tdt PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp
 )

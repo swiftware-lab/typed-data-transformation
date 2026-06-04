@@ -21,7 +21,7 @@ inline MethodResult run_tdt_zlib_blocked(const uint8_t* raw_ptr,
                                          size_t block_size,
                                          size_t type_width,
                                          const std::vector<Cluster>& clustering,
-                                         int level = Z_BEST_SPEED) {
+                                         int level = 9) {
     const size_t cluster_count = clustering.size();
     const size_t block_bytes = block_size * type_width;
 
@@ -95,7 +95,7 @@ inline MethodResult run_tdt_zlib_noblock(const uint8_t* raw_ptr,
                                          size_t data_elements,
                                          size_t type_width,
                                          const std::vector<Cluster>& clustering,
-                                         int level = Z_BEST_SPEED) {
+                                         int level = 9) {
     const size_t cluster_count = clustering.size();
     const size_t total_bytes = data_elements * type_width;
 
@@ -167,7 +167,7 @@ inline MethodResult run_tdt_zlib_noblock_mt(const uint8_t* raw_ptr,
                                             size_t type_width,
                                             const std::vector<Cluster>& clustering,
                                             int workers,
-                                            int level = Z_BEST_SPEED) {
+                                            int level = 9) {
     (void)workers;
     MethodResult r = run_tdt_zlib_noblock(raw_ptr, data_elements, type_width, clustering, level);
     r.method_name = "TDT+Zlib NoBlock MT(FB)";
@@ -178,7 +178,7 @@ inline MethodResult run_tdt_zlib_noblocked(const uint8_t* raw_ptr,
                                            size_t data_elements,
                                            size_t type_width,
                                            const std::vector<Cluster>& clustering,
-                                           int level = Z_BEST_SPEED) {
+                                           int level = 9) {
     return run_tdt_zlib_noblock(raw_ptr, data_elements, type_width, clustering, level);
 }
 
@@ -187,7 +187,7 @@ inline MethodResult run_tdt_zlib_noblcoked_mt(const uint8_t* raw_ptr,
                                               size_t type_width,
                                               const std::vector<Cluster>& clustering,
                                               int workers,
-                                              int level = Z_BEST_SPEED) {
+                                              int level = 9) {
     return run_tdt_zlib_noblock_mt(raw_ptr, data_elements, type_width, clustering, workers, level);
 }
 #endif

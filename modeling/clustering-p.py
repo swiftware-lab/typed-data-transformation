@@ -12,6 +12,8 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score, davies_bouldin_score, calinski_harabasz_score
 import zlib
 import subprocess
+import time
+import argparse
 
 # Import custom compression utilities
 from modeling.utils import compute_entropy, find_max_consecutive_similar_values
@@ -21,6 +23,35 @@ from modeling.compression_tools1 import zstd_comp, zlib_comp, bz2_comp
 
 def ratio_or_inf(orig_size, comp_size):
     return float(orig_size) / comp_size if comp_size else float('inf')
+
+
+# defaults
+
+DEFAULT_INPUT_MODE = "tsv"   # "tsv" or "raw"
+DEFAULT_DTYPE = "f32"        # "f32" or "f64"
+DEFAULT_COLUMN_IDX = 1       # used only for tsv
+def get_dtype_and_lane_width(dtype_str):
+    dtype_key = dtype_str.lower()
+
+    if dtype_key == "f32":
+        return np.float32, 4
+    if dtype_key == "f64":
+        return np.float64, 8
+    
+    raise ValueError("Use 'f32' or 'f64'.")
+
+def load_numeric_values(fpath, input_mode, np_dtype, column_idx):
+    mode = input_mode.lower()
+    if mode == "tsv":
+        df = pd.read_csv(fpath, sep='\t', header=None)
+        col = pd.to_numeric(df.iloc[:, column_idx], errors='coerce')
+        return col.dropna().to_numpy().astype(np_dtype)
+
+    if mode == "raw":
+        vals = np.fromfile(fpath, dtype=np_dtype)
+        return vals
+    
+    raise ValueError("input_mode must be 'tsv' or 'raw', not " + input_mode)
 
 ################## Feature Extraction ##################
 
@@ -89,6 +120,8 @@ def compute_gap_statistic(feature_matrix, labels_k, k_val, n_refs=10):
                                          np.mean(random_ref[random_labels == c], axis=0, keepdims=True)))
                            for c in np.unique(random_labels)])
         random_disps.append(ref_disp)
+    if actual_disp == 0 or np.mean(random_disps) == 0:
+        return -1
     gap_value = np.log(np.mean(random_disps)) - np.log(actual_disp)
     return gap_value
 
@@ -124,12 +157,15 @@ def compress_data(data_set_list, compress_method, order='F'):
 
 # ################## Main Analysis Function ##################
 
-def run_analysis(folder_path):
+def run_analysis(folder_path, input_mode, dtype_str, column_idx):    
     if not os.path.isdir(folder_path):
         print("Invalid folder:", folder_path)
         return
 
+    np_dtype, lane_width = get_dtype_and_lane_width(dtype_str)
+
     results_records = []
+    run_start = time.perf_counter()
 
     comp_tools = {
         "zstd": zstd_comp,
@@ -148,29 +184,35 @@ def run_analysis(folder_path):
         "All_Features": extract_all_features
     }
 
-    tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
-    if not tsv_files:
-        print("No .tsv files found in", folder_path)
+    mode = input_mode.lower()
+    if mode == "tsv":
+        input_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
+    elif mode == "raw":
+        raw_exts = ('.bin', '.raw', '.dat')
+        input_files = [f for f in os.listdir(folder_path) if f.lower().endswith(raw_exts)]
+
+    if not input_files:
+        print("No input files found in", folder_path)
         return
 
-    for fname in tsv_files:
+    for fname in input_files:
+        ds_start = time.perf_counter()
         dataset_name = os.path.splitext(fname)[0]
         fpath = os.path.join(folder_path, fname)
         print(f"Processing: {dataset_name}")
 
         try:
-            df = pd.read_csv(fpath, sep='\t', header=None)
+            numeric_vals = load_numeric_values(fpath, mode, np_dtype, column_idx)
         except Exception as e:
             print("Failed to load", fname, e)
             continue
 
         # Adjust slicing as needed; here we use all rows from column 1.
-        numeric_vals = df.values[:, 1].astype(np.float32)
         flattened = numeric_vals.flatten().tobytes()
         arr = np.frombuffer(flattened, dtype=np.uint8)
 
         # Split into interleaved groups (using a stride of 8 in this example).
-        byte_groups = [arr[i::4] for i in range(4)]
+        byte_groups = [arr[i::lane_width] for i in range(lane_width)]
         n_groups = len(byte_groups)
 
         # Standard compression on entire array.
@@ -184,7 +226,7 @@ def run_analysis(folder_path):
                 continue
 
             linked = linkage(feature_matrix, method='complete')
-            max_k = min(4, feature_matrix.shape[0])
+            max_k = min(lane_width, feature_matrix.shape[0])
             for k_val in range(2, max_k + 1):
                 labels_k = fcluster(linked, k_val, criterion='maxclust')
 
@@ -216,6 +258,9 @@ def run_analysis(folder_path):
 
                     results_records.append({
                         "Dataset": dataset_name,
+                        "InputMode": mode,
+                        "DType": dtype_str.lower(),
+                        "LaneWidth": lane_width,
                         "FeatureScenario": scenario_name,
                         "k": k_val,
                         "Silhouette": sil_val,
@@ -231,12 +276,26 @@ def run_analysis(folder_path):
                         "DecomposedSize(B)_RowOrder": dec_size_row,
                         "DecomposedRatio_RowOrder": dec_ratio_row,
                     })
+        ds_end = time.perf_counter()
+        ds_time = ds_end - ds_start
+        print("Finished", dataset_name, "in", ds_time, "seconds")
 
     df_results = pd.DataFrame(results_records)
-    out_csv = os.path.join(folder_path, "clustering_compression_results1.csv")
+    out_csv = os.path.join(folder_path, f"clustering_compression_results_python.csv")
     df_results.to_csv(out_csv, index=False)
+
+    run_end = time.perf_counter()
+    run_time = run_end - run_start
+    print("Total runtime:", run_time, "seconds")
     print(f"Results saved to: {out_csv}")
 
 if __name__ == "__main__":
-    folder_path =  r"C:\Users\jamalids\Downloads\dataset\OBS"
-    run_analysis(folder_path)
+    parser = argparse.ArgumentParser(description="Clustering analysis for datasets")
+
+    parser.add_argument("-f", "--folder", type=str, required=True, help="Input folder containing dataset files")
+    parser.add_argument("-i", "--input_mode", type=str, choices=["tsv", "raw"], default=DEFAULT_INPUT_MODE, help="Input format: tsv or raw")
+    parser.add_argument("-d", "--dtype", type=str, choices=["f32", "f64"], default=DEFAULT_DTYPE, help="Numeric dtype interpretation for input data")
+    parser.add_argument("-c", "--column_idx", type=int, default=DEFAULT_COLUMN_IDX, help="TSV column index to read (ignored for raw mode)")
+    args = parser.parse_args()
+
+    run_analysis(args.folder, args.input_mode, args.dtype, args.column_idx)

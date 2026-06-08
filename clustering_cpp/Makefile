@@ -15,7 +15,7 @@ SRCS = \
 all: clustering
 
 clustering: $(SRCS)
-	g++ -std=c++17 -O3 -I. -o clustering $(SRCS) -lzstd
+	g++ -std=c++17 -O3 -fopenmp -I. -o clustering $(SRCS) -lzstd
 
 clean:
 	rm -f clustering

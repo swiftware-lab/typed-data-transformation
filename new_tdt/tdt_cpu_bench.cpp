@@ -466,6 +466,30 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
                   << std::setw(7) << decomp_time << " s | "
                   << (verified ? "OK" : "FAIL") << "\n";
 
+//        csv_file << name << ","
+//                 << method_name << ","
+//                 << block_bytes << ","
+//                 << (block_size * type_width / 1024) << ","
+//                 << total_bytes << ","
+//                 << original_mb << ","
+//                 << type_width << ","
+//                 << thread_count << ","
+//                 << run_info.mode << ","
+//                 << run_info.cluster_seconds << ","
+//                 << run_info.metric << ","
+//                 << run_info.k << ","
+//                 << run_info.score << ","
+//                 << "\"" << clustering_text << "\"" << ","
+//                 << compressed_bytes << ","
+//                 << compressed_mb << ","
+//                 << ratio << ","
+//                 << comp_tp << ","
+//                 << decomp_tp << ","
+//                 << comp_time << ","
+//                 << decomp_time << ","
+//                 << (verified ? "OK" : "FAIL")
+//                 << "\n";
+
         csv_file << name << ","
                  << method_name << ","
                  << block_bytes << ","
@@ -476,6 +500,10 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
                  << thread_count << ","
                  << run_info.mode << ","
                  << run_info.cluster_seconds << ","
+                 << run_info.sample_seconds << ","
+                 << run_info.feature_seconds << ","
+                 << run_info.hierarchical_seconds << ","
+                 << run_info.metric_seconds << ","
                  << run_info.metric << ","
                  << run_info.k << ","
                  << run_info.score << ","
@@ -605,12 +633,19 @@ int main(int argc, char** argv) {
     if (!csv_file.is_open()) {
         throw std::runtime_error("failed to open csv output file");
     }
+//    csv_file << "benchmark,method,block_bytes,block_kb,input_size_bytes,input_size_mb,type_width,threads,"
+//                "cluster_mode,cluster_seconds,cluster_metric,cluster_k,cluster_score,"
+//                "clustering,"
+//                "compressed_size_bytes,compressed_size_mb,ratio,comp_mb_s,decomp_mb_s,"
+//                "compress_seconds,decompress_seconds,verify\n";
+
     csv_file << "benchmark,method,block_bytes,block_kb,input_size_bytes,input_size_mb,type_width,threads,"
-                "cluster_mode,cluster_seconds,cluster_metric,cluster_k,cluster_score,"
+                "cluster_mode,cluster_seconds,sample_seconds,feature_seconds,"
+                "hierarchical_seconds,metric_seconds,"
+                "cluster_metric,cluster_k,cluster_score,"
                 "clustering,"
                 "compressed_size_bytes,compressed_size_mb,ratio,comp_mb_s,decomp_mb_s,"
                 "compress_seconds,decompress_seconds,verify\n";
-
     const std::string cluster_mode = [&]() {
         if (args.cluster_mode == "dynamic") {
             return "dynamic";

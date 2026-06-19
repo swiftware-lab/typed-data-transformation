@@ -37,9 +37,28 @@ find_path(FPZIP_INCLUDE_DIR NAMES fpzip.h)
 find_library(ZFP_LIBRARY NAMES zfp)
 find_path(ZFP_INCLUDE_DIR NAMES zfp.h)
 
-add_executable(tdt_bench tdt_cpu_bench.cpp)
+set(CLUSTERING_CORE_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_features.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_hierarchical.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_metrics.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp/clustering_pick.cpp
+)
 
-target_include_directories(tdt_bench PRIVATE ${ZSTD_INCLUDE_DIR})
+add_library(clustering_for_tdt OBJECT ${CLUSTERING_CORE_SOURCES})
+target_include_directories(clustering_for_tdt PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp
+)
+target_compile_features(clustering_for_tdt PRIVATE cxx_std_17)
+
+add_executable(tdt_bench
+    tdt_cpu_bench.cpp
+    $<TARGET_OBJECTS:clustering_for_tdt>
+)
+
+target_include_directories(tdt_bench PRIVATE
+    ${ZSTD_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../clustering_cpp
+)
 target_link_libraries(tdt_bench PRIVATE ${ZSTD_LIBRARY} OpenMP::OpenMP_CXX)
 
 if(BZIP2_LIBRARY AND BZIP2_INCLUDE_DIR)

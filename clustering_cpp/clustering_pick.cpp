@@ -1,3 +1,5 @@
+// Path used by tdt_bench to pick the best clustering
+
 #include "clustering_pick.hpp"
 
 #include <algorithm>
@@ -6,7 +8,6 @@
 #include <cstdint>
 #include <limits>
 #include <map>
-#include <omp.h>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,9 @@
 namespace {
 
 using Clock = std::chrono::high_resolution_clock;
+
+// Parallelize clustering sampling and features only when the full dataset is large enough
+constexpr size_t parallelMinBytes = 200000000; // 200 mb
 
 std::string labels_to_clustering_json(const ClusterLabels& labels) {
   std::map<int, std::vector<int>> groups;
@@ -47,6 +51,7 @@ std::string labels_to_clustering_json(const ClusterLabels& labels) {
   return result;
 }
 
+// Groups lane indices by label, std::map keeps clusters in label order
 std::vector<std::vector<int>>
 labels_to_clusters(const ClusterLabels& labels) {
   std::map<int, std::vector<int>> groups;
@@ -65,23 +70,6 @@ labels_to_clusters(const ClusterLabels& labels) {
   return clusters;
 }
 
-double euclidean_distance(
-    const std::vector<double>& a,
-    const std::vector<double>& b
-) {
-  if (a.size() != b.size()) {
-    return std::numeric_limits<double>::infinity();
-  }
-
-  double sum = 0.0;
-  for (size_t i = 0; i < a.size(); ++i) {
-    const double d = a[i] - b[i];
-    sum += d * d;
-  }
-
-  return std::sqrt(sum);
-}
-
 double complete_linkage_distance(
     const FeatureMatrix& features,
     const std::vector<int>& a,
@@ -93,7 +81,7 @@ double complete_linkage_distance(
     for (const int j : b) {
       maximum = std::max(
           maximum,
-          euclidean_distance(
+          euclidean_dist(
               features[static_cast<size_t>(i)],
               features[static_cast<size_t>(j)]
               )
@@ -188,6 +176,7 @@ std::vector<ClusterLabels> build_complete_linkage_snapshots(
   return snapshots;
 }
 
+// Selects k_rows out of n_rows at evenly-spaced offsets and splits each selected row into lane bytes
 void interval_sample_byte_groups(
     const uint8_t* raw,
     size_t n_rows,
@@ -196,33 +185,11 @@ void interval_sample_byte_groups(
     size_t block_rows,
     std::vector<std::vector<uint8_t>>& byte_groups
 ) {
-  if (
-      raw == nullptr ||
-      n_rows == 0 ||
-      k_rows == 0 ||
-      (lane_width != 4 && lane_width != 8)
-  ) {
-    byte_groups.clear();
-    return;
-  }
-
   const size_t width = static_cast<size_t>(lane_width);
-
-  k_rows = std::min(k_rows, n_rows);
-  block_rows = std::max<size_t>(1, block_rows);
-
-  if (byte_groups.size() != width) {
-    return;
-  }
-
-  for (const auto& group : byte_groups) {
-    if (group.size() != k_rows) {
-      return;
-    }
-  }
+  const size_t dataset_bytes = n_rows * width;
 
   if (k_rows == n_rows) {
-#pragma omp parallel for schedule(static) if(k_rows >= 1000000)
+#pragma omp parallel for schedule(static) if(dataset_bytes >= parallelMinBytes)
     for (size_t row = 0; row < n_rows; ++row) {
       const size_t base = row * width;
 
@@ -236,7 +203,7 @@ void interval_sample_byte_groups(
   const size_t num_blocks =
       (k_rows + block_rows - 1) / block_rows;
 
-#pragma omp parallel for schedule(static) if(k_rows >= 1000000)
+#pragma omp parallel for schedule(static) if(dataset_bytes >= parallelMinBytes)
   for (size_t block = 0; block < num_blocks; ++block) {
     const size_t output_begin = block * block_rows;
     const size_t current_length =
@@ -266,6 +233,7 @@ void interval_sample_byte_groups(
   }
 }
 
+// Used when the data is degenerate or no k yields a finite score
 void set_fallback_result(
     TdtClusterPickResult& out,
     int lane_width,
@@ -291,6 +259,7 @@ void set_fallback_result(
 
 } // namespace
 
+// True if all feature rows are identical within 1e-12
 bool feature_matrix_degenerate(
     const FeatureMatrix& feature_matrix
 ) {
@@ -394,27 +363,13 @@ TdtClusterPickResult pick_clustering(
           Clock::now() - stage_start
           ).count();
 
-  if (byte_groups.size() != static_cast<size_t>(lane_width)) {
-    out.metric = "invalid";
-    set_fallback_result(
-        out,
-        lane_width,
-        sample_seconds,
-        0.0,
-        0.0,
-        0.0,
-        total_start
-    );
-    return out;
-  }
-
   stage_start = Clock::now();
 
   FeatureMatrix feature_matrix(
       static_cast<size_t>(lane_width)
   );
 
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) if(num_bytes >= parallelMinBytes)
   for (int lane = 0; lane < lane_width; ++lane) {
     const auto& group =
         byte_groups[static_cast<size_t>(lane)];

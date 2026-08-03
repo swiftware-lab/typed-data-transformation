@@ -23,4 +23,9 @@ struct TdtClusterPickResult {
 bool feature_matrix_degenerate(const FeatureMatrix& feature_matrix);
 
 // all_features + min Davies-Bouldin (4-byte lanes) or max Gap score(8-byte lanes)
-TdtClusterPickResult pick_clustering(const uint8_t* raw, size_t num_bytes, int lane_width);
+TdtClusterPickResult pick_clustering(
+    const uint8_t* raw,
+    size_t num_bytes,
+    int lane_width,
+    double sample_fraction = 0.01
+);

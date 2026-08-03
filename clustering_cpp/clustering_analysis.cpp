@@ -59,7 +59,7 @@ void run_analysis(const std::string& folder_path, const std::string& input_mode,
         {"Entropy_Std", extract_entropy_std},
         {"Entropy_Max", extract_entropy_max},
         {"Entropy_Min", extract_entropy_min},
-        {"Frequency", extract_frequency},
+        {"Frequency", [](const std::vector<uint8_t>& g) { return extract_frequency(g); }},
         {"All_Features", extract_all_features},
     };
 

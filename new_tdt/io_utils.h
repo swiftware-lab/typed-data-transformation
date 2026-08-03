@@ -126,6 +126,8 @@ SDRInfo parse_sdrbench_path(const std::string& path, std::string data_type="") {
         info.width_bytes = 4;
     } else if (info.data_type.find("16") != std::string::npos) {
         info.width_bytes = 2;
+    } else if (info.data_type == "int8" || info.data_type == "i8") {
+        info.width_bytes = 1;
     } else {
         info.width_bytes = 0;
     }

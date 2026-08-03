@@ -290,7 +290,8 @@ bool feature_matrix_degenerate(
 TdtClusterPickResult pick_clustering(
     const uint8_t* raw,
     size_t num_bytes,
-    int lane_width
+    int lane_width,
+    double sample_fraction
 ) {
   const auto total_start = Clock::now();
 
@@ -299,17 +300,18 @@ TdtClusterPickResult pick_clustering(
   if (
       raw == nullptr ||
       num_bytes == 0 ||
-      (lane_width != 4 && lane_width != 8)
+      (lane_width != 4 && lane_width != 8 && lane_width != 16 && lane_width != 32) ||
+      !(sample_fraction > 0.0)
   ) {
     out.metric = "invalid";
     return out;
   }
 
-  const bool use_gap = lane_width == 8;
+  const bool use_gap = lane_width >= 8;
   out.metric = use_gap ? "gap" : "davies_bouldin";
 
-  constexpr double kSampleFraction = 0.01;
   constexpr size_t kSampleBlockRows = 16384;
+  const double frac = std::min(1.0, sample_fraction);
 
   const size_t n_rows =
       num_bytes / static_cast<size_t>(lane_width);
@@ -324,7 +326,7 @@ TdtClusterPickResult pick_clustering(
       std::max(
           size_t{1},
           static_cast<size_t>(
-              static_cast<double>(n_rows) * kSampleFraction
+              static_cast<double>(n_rows) * frac
               )
               )
   );

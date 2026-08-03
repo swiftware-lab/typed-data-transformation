@@ -10,6 +10,7 @@
 
 #include "io_utils.h"
 #include "tdt.h"
+#include "tdt_nibble_wire.h"
 #include "zstd_bench.h"
 
 
@@ -18,9 +19,13 @@ inline MethodResult run_tdt_blocked(const uint8_t* raw_ptr,
                                     size_t block_size,
                                     size_t type_width,
                                     const std::vector<Cluster>& clustering,
-                                    int level = 3) {
+                                    int level = 3,
+                                    TdtWirePack wire_pack = TdtWirePack::None,
+                                    size_t packed_element_bytes = 0) {
     const size_t cluster_count = clustering.size();
-    const size_t block_bytes = block_size * type_width;
+    const size_t src_stride = tdt_src_stride(type_width, packed_element_bytes);
+    const size_t block_src_bytes = block_size * src_stride;
+    const size_t max_shuffle_bytes = block_size * type_width;
 
     auto s = std::chrono::high_resolution_clock::now();
     std::vector<size_t> sizes(num_blocks * cluster_count);
@@ -28,8 +33,9 @@ inline MethodResult run_tdt_blocked(const uint8_t* raw_ptr,
 
 #pragma omp parallel
     {
-        std::vector<uint8_t> shuffle_buf(block_bytes);
-        size_t max_out = ZSTD_compressBound(block_bytes);
+        std::vector<uint8_t> shuffle_buf(max_shuffle_bytes);
+        std::vector<uint8_t> pack_buf;
+        size_t max_out = ZSTD_compressBound(max_shuffle_bytes);
         std::vector<uint8_t> comp_buf(max_out);
 
 #pragma omp for schedule(dynamic, 1)
@@ -39,8 +45,12 @@ inline MethodResult run_tdt_blocked(const uint8_t* raw_ptr,
             const size_t cluster_bytes = block_size * clustering[c].size();
             const size_t idx = b * cluster_count + c;
 
-            shuffle_block_cluster(raw_ptr + (b * block_bytes), clustering[c], block_size, type_width, shuffle_buf.data());
-            sizes[idx] = ZSTD_compress(comp_buf.data(), max_out, shuffle_buf.data(), cluster_bytes, level);
+            tdt_shuffle(raw_ptr + (b * block_src_bytes), clustering[c], block_size, type_width,
+                        packed_element_bytes, wire_pack, shuffle_buf.data());
+            const uint8_t* src = nullptr;
+            size_t src_n = 0;
+            tdt_prepare_wire(wire_pack, shuffle_buf.data(), cluster_bytes, pack_buf, src, src_n);
+            sizes[idx] = ZSTD_compress(comp_buf.data(), max_out, src, src_n, level);
             if (ZSTD_isError(sizes[idx])) {
                 throw std::runtime_error(std::string("TDT blocked compress failed: ") + ZSTD_getErrorName(sizes[idx]));
             }
@@ -56,26 +66,30 @@ inline MethodResult run_tdt_blocked(const uint8_t* raw_ptr,
     bool ok = true;
 #pragma omp parallel for reduction(&&:ok) schedule(dynamic, 1)
     for (int b = 0; b < static_cast<int>(num_blocks); ++b) {
-        std::vector<uint8_t> block_restore(block_bytes, 0);
+        std::vector<uint8_t> block_restore(block_src_bytes, 0);
         for (size_t c = 0; c < cluster_count; ++c) {
             const size_t cluster_bytes = block_size * clustering[c].size();
             const size_t idx = static_cast<size_t>(b) * cluster_count + c;
-            std::vector<uint8_t> dec_cluster(cluster_bytes);
-            size_t dec_size = ZSTD_decompress(dec_cluster.data(), cluster_bytes, compressed[idx].data(), compressed[idx].size());
-            if (ZSTD_isError(dec_size) || dec_size != cluster_bytes) {
+            const size_t wire_n = tdt_wire_bytes(wire_pack, cluster_bytes);
+            std::vector<uint8_t> wire(wire_n);
+            size_t dec_size = ZSTD_decompress(wire.data(), wire_n, compressed[idx].data(), compressed[idx].size());
+            if (ZSTD_isError(dec_size) || dec_size != wire_n) {
                 ok = false;
                 continue;
             }
-            unshuffle_block_cluster(dec_cluster.data(), clustering[c], block_size, type_width, block_restore.data());
+            std::vector<uint8_t> dec_cluster;
+            tdt_from_wire(wire_pack, std::move(wire), cluster_bytes, dec_cluster);
+            tdt_unshuffle(dec_cluster.data(), clustering[c], block_size, type_width,
+                          packed_element_bytes, wire_pack, block_restore.data());
         }
-        if (!verify_equal_bytes(block_restore.data(), raw_ptr + (static_cast<size_t>(b) * block_bytes), block_bytes)) {
+        if (!verify_equal_bytes(block_restore.data(), raw_ptr + (static_cast<size_t>(b) * block_src_bytes), block_src_bytes)) {
             ok = false;
         }
     }
     auto de = std::chrono::high_resolution_clock::now();
 
     return MethodResult{
-        "TDT + Zstd Blocked",
+        tdt_packed_name("TDT + Zstd Blocked", wire_pack),
         total_compressed,
         std::chrono::duration<double>(e - s).count(),
         std::chrono::duration<double>(de - ds).count(),
@@ -87,9 +101,12 @@ inline MethodResult run_tdt_noblock(const uint8_t* raw_ptr,
                                     size_t data_elements,
                                     size_t type_width,
                                     const std::vector<Cluster>& clustering,
-                                    int level = 3) {
+                                    int level = 3,
+                                    TdtWirePack wire_pack = TdtWirePack::None,
+                                    size_t packed_element_bytes = 0) {
     const size_t cluster_count = clustering.size();
-    const size_t total_bytes = data_elements * type_width;
+    const size_t src_stride = tdt_src_stride(type_width, packed_element_bytes);
+    const size_t total_src_bytes = data_elements * src_stride;
 
     auto s = std::chrono::high_resolution_clock::now();
     std::vector<size_t> sizes(cluster_count);
@@ -99,11 +116,17 @@ inline MethodResult run_tdt_noblock(const uint8_t* raw_ptr,
     for (int c = 0; c < static_cast<int>(cluster_count); ++c) {
         const size_t cluster_bytes = data_elements * clustering[c].size();
         std::vector<uint8_t> shuffle_buf(cluster_bytes);
-        const size_t max_out = ZSTD_compressBound(cluster_bytes);
-        std::vector<uint8_t> comp_buf(max_out);
+        std::vector<uint8_t> pack_buf;
 
-        shuffle_block_cluster(raw_ptr, clustering[c], data_elements, type_width, shuffle_buf.data());
-        sizes[c] = ZSTD_compress(comp_buf.data(), max_out, shuffle_buf.data(), cluster_bytes, level);
+        tdt_shuffle(raw_ptr, clustering[c], data_elements, type_width,
+                    packed_element_bytes, wire_pack, shuffle_buf.data());
+        const uint8_t* src = nullptr;
+        size_t src_n = 0;
+        tdt_prepare_wire(wire_pack, shuffle_buf.data(), cluster_bytes, pack_buf, src, src_n);
+
+        const size_t max_out = ZSTD_compressBound(src_n);
+        std::vector<uint8_t> comp_buf(max_out);
+        sizes[c] = ZSTD_compress(comp_buf.data(), max_out, src, src_n, level);
         if (ZSTD_isError(sizes[c])) {
             throw std::runtime_error(std::string("TDT no-block compress failed: ") + ZSTD_getErrorName(sizes[c]));
         }
@@ -115,33 +138,27 @@ inline MethodResult run_tdt_noblock(const uint8_t* raw_ptr,
     auto e = std::chrono::high_resolution_clock::now();
 
     auto ds = std::chrono::high_resolution_clock::now();
-    std::vector<std::vector<uint8_t>> decompressed(cluster_count);
+    std::vector<uint8_t> restored(total_src_bytes, 0);
     bool ok = true;
-#pragma omp parallel for reduction(&&:ok) schedule(dynamic)
-    for (int c = 0; c < static_cast<int>(cluster_count); ++c) {
-        const size_t cluster_bytes = data_elements * clustering[c].size();
-        std::vector<uint8_t> dec_cluster(cluster_bytes);
-        size_t dec_size = ZSTD_decompress(dec_cluster.data(), cluster_bytes, compressed[c].data(), compressed[c].size());
-        if (ZSTD_isError(dec_size) || dec_size != cluster_bytes) {
-            ok = false;
-        } else {
-            decompressed[c] = std::move(dec_cluster);
-        }
-    }
-
-    std::vector<uint8_t> restored(total_bytes, 0);
     for (size_t c = 0; c < cluster_count; ++c) {
-        if (decompressed[c].empty()) {
+        const size_t cluster_bytes = data_elements * clustering[c].size();
+        const size_t wire_n = tdt_wire_bytes(wire_pack, cluster_bytes);
+        std::vector<uint8_t> wire(wire_n);
+        size_t dec_size = ZSTD_decompress(wire.data(), wire_n, compressed[c].data(), compressed[c].size());
+        if (ZSTD_isError(dec_size) || dec_size != wire_n) {
             ok = false;
             continue;
         }
-        unshuffle_block_cluster(decompressed[c].data(), clustering[c], data_elements, type_width, restored.data());
+        std::vector<uint8_t> dec_cluster;
+        tdt_from_wire(wire_pack, std::move(wire), cluster_bytes, dec_cluster);
+        tdt_unshuffle(dec_cluster.data(), clustering[c], data_elements, type_width,
+                      packed_element_bytes, wire_pack, restored.data());
     }
-    ok = ok && verify_equal_bytes(restored.data(), raw_ptr, total_bytes);
+    ok = ok && verify_equal_bytes(restored.data(), raw_ptr, total_src_bytes);
     auto de = std::chrono::high_resolution_clock::now();
 
     return MethodResult{
-        "TDT+Zstd NoBlock",
+        tdt_packed_name("TDT+Zstd NoBlock", wire_pack),
         total_compressed,
         std::chrono::duration<double>(e - s).count(),
         std::chrono::duration<double>(de - ds).count(),
@@ -154,9 +171,12 @@ inline MethodResult run_tdt_noblock_mt(const uint8_t* raw_ptr,
                                        size_t type_width,
                                        const std::vector<Cluster>& clustering,
                                        int workers,
-                                       int level = 3) {
+                                       int level = 3,
+                                       TdtWirePack wire_pack = TdtWirePack::None,
+                                       size_t packed_element_bytes = 0) {
     const size_t cluster_count = clustering.size();
-    const size_t total_bytes = data_elements * type_width;
+    const size_t src_stride = tdt_src_stride(type_width, packed_element_bytes);
+    const size_t total_src_bytes = data_elements * src_stride;
 
     auto s = std::chrono::high_resolution_clock::now();
     std::vector<size_t> sizes(cluster_count);
@@ -167,9 +187,15 @@ inline MethodResult run_tdt_noblock_mt(const uint8_t* raw_ptr,
     for (int c = 0; c < static_cast<int>(cluster_count); ++c) {
         const size_t cluster_bytes = data_elements * clustering[c].size();
         std::vector<uint8_t> shuffle_buf(cluster_bytes);
-        shuffle_block_cluster(raw_ptr, clustering[c], data_elements, type_width, shuffle_buf.data());
+        std::vector<uint8_t> pack_buf;
+        tdt_shuffle(raw_ptr, clustering[c], data_elements, type_width,
+                    packed_element_bytes, wire_pack, shuffle_buf.data());
 
-        const size_t max_out = ZSTD_compressBound(cluster_bytes);
+        const uint8_t* src = nullptr;
+        size_t src_n = 0;
+        tdt_prepare_wire(wire_pack, shuffle_buf.data(), cluster_bytes, pack_buf, src, src_n);
+
+        const size_t max_out = ZSTD_compressBound(src_n);
         std::vector<uint8_t> comp_buf(max_out);
         ZSTD_CCtx* cctx = ZSTD_createCCtx();
         if (cctx == nullptr) {
@@ -189,7 +215,7 @@ inline MethodResult run_tdt_noblock_mt(const uint8_t* raw_ptr,
             mt_enabled[c] = 0;
         }
 
-        sizes[c] = ZSTD_compress2(cctx, comp_buf.data(), max_out, shuffle_buf.data(), cluster_bytes);
+        sizes[c] = ZSTD_compress2(cctx, comp_buf.data(), max_out, src, src_n);
         if (ZSTD_isError(sizes[c])) {
             std::string msg = "zstd mt compress failed for TDT no-block MT: ";
             msg += ZSTD_getErrorName(sizes[c]);
@@ -213,33 +239,27 @@ inline MethodResult run_tdt_noblock_mt(const uint8_t* raw_ptr,
     auto e = std::chrono::high_resolution_clock::now();
 
     auto ds = std::chrono::high_resolution_clock::now();
-    std::vector<std::vector<uint8_t>> decompressed(cluster_count);
+    std::vector<uint8_t> restored(total_src_bytes, 0);
     bool ok = true;
-#pragma omp parallel for reduction(&&:ok) schedule(dynamic)
-    for (int c = 0; c < static_cast<int>(cluster_count); ++c) {
-        const size_t cluster_bytes = data_elements * clustering[c].size();
-        std::vector<uint8_t> dec_cluster(cluster_bytes);
-        size_t dec_size = ZSTD_decompress(dec_cluster.data(), cluster_bytes, compressed[c].data(), compressed[c].size());
-        if (ZSTD_isError(dec_size) || dec_size != cluster_bytes) {
-            ok = false;
-        } else {
-            decompressed[c] = std::move(dec_cluster);
-        }
-    }
-
-    std::vector<uint8_t> restored(total_bytes, 0);
     for (size_t c = 0; c < cluster_count; ++c) {
-        if (decompressed[c].empty()) {
+        const size_t cluster_bytes = data_elements * clustering[c].size();
+        const size_t wire_n = tdt_wire_bytes(wire_pack, cluster_bytes);
+        std::vector<uint8_t> wire(wire_n);
+        size_t dec_size = ZSTD_decompress(wire.data(), wire_n, compressed[c].data(), compressed[c].size());
+        if (ZSTD_isError(dec_size) || dec_size != wire_n) {
             ok = false;
             continue;
         }
-        unshuffle_block_cluster(decompressed[c].data(), clustering[c], data_elements, type_width, restored.data());
+        std::vector<uint8_t> dec_cluster;
+        tdt_from_wire(wire_pack, std::move(wire), cluster_bytes, dec_cluster);
+        tdt_unshuffle(dec_cluster.data(), clustering[c], data_elements, type_width,
+                      packed_element_bytes, wire_pack, restored.data());
     }
-    ok = ok && verify_equal_bytes(restored.data(), raw_ptr, total_bytes);
+    ok = ok && verify_equal_bytes(restored.data(), raw_ptr, total_src_bytes);
     auto de = std::chrono::high_resolution_clock::now();
 
     return MethodResult{
-        all_mt_enabled ? "TDT+Zstd NoBlock MT" : "TDT+Zstd NoBlock MT(FB)",
+        tdt_packed_name(all_mt_enabled ? "TDT+Zstd NoBlock MT" : "TDT+Zstd NoBlock MT(FB)", wire_pack),
         total_compressed,
         std::chrono::duration<double>(e - s).count(),
         std::chrono::duration<double>(de - ds).count(),

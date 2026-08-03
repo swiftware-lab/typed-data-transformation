@@ -14,6 +14,14 @@
 #include <cstdint>
 
 #include "io_utils.h"
+#include "f16_nibbles.h"
+#include "f16_half_nibbles.h"
+#include "f16_bits.h"
+#include "f32_nibbles.h"
+#include "f32_half_nibbles.h"
+#include "f32_bits.h"
+#include "int8_half_nibbles.h"
+#include "tdt_nibble_wire.h"
 #include "tdt_zstd_bench.h"
 #include "zstd_bench.h"
 #include "bzip_bench.h"
@@ -28,6 +36,50 @@
 #include "tdt_snappy_bench.h"
 #include "tdt_zlib_bench.h"
 #include "../clustering_cpp/clustering_pick.hpp"
+
+enum class LaneExpandMode {
+    None,
+    F16Nibbles,
+    Int8HalfNibbles,
+    F16HalfNibbles,
+    F16Bits,
+    F32Nibbles,
+    F32HalfNibbles,
+    F32Bits
+};
+
+static LaneExpandMode lane_expand_mode_for(const std::string& data_type) {
+    if (data_type == "f16b") return LaneExpandMode::F16Bits;
+    if (data_type == "f16hn") return LaneExpandMode::F16HalfNibbles;
+    if (data_type == "f16") return LaneExpandMode::F16Nibbles;
+    if (data_type == "f32b") return LaneExpandMode::F32Bits;
+    if (data_type == "f32hn") return LaneExpandMode::F32HalfNibbles;
+    if (data_type == "f32n") return LaneExpandMode::F32Nibbles;
+    if (data_type == "int8") return LaneExpandMode::Int8HalfNibbles;
+    // f16byte / f32 / f64: raw byte lanes, no expand
+    return LaneExpandMode::None;
+}
+
+// Width passed to ENUM / validate path (logical lanes), not necessarily element bytes.
+static size_t cluster_type_width(const std::string& data_type, size_t element_width) {
+    if (data_type == "f32b") return 32;
+    if (data_type == "f16b" || data_type == "f32hn") return 16;
+    if (data_type == "f16hn" || data_type == "f32n") return 8;
+    if (data_type == "f16") return 2; // ENUM list is 4-lane (nibbles); width 2 selects that list
+    return element_width;
+}
+
+static bool is_f16_family(const std::string& data_type) {
+    return data_type == "f16" || data_type == "f16hn" || data_type == "f16b" || data_type == "f16byte";
+}
+
+static bool is_f32_family(const std::string& data_type) {
+    return data_type == "f32" || data_type == "f32n" || data_type == "f32hn" || data_type == "f32b";
+}
+
+static bool is_f32_subbyte(const std::string& data_type) {
+    return data_type == "f32n" || data_type == "f32hn" || data_type == "f32b";
+}
 
 struct CpuCliOptions {
     std::string filepath = "/home/kazem/Downloads/sdr-bench/SDRBENCH-CESM-ATM-1800x3600/1800x3600/CLDHGH_1_1800_3600.f32";
@@ -76,8 +128,20 @@ static int parse_int_arg_min1(const std::string& value, const char* name) {
 static std::string normalize_data_type(std::string value) {
     for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if (value.empty()) return value;
-    if (value == "f16" || value == "f32" || value == "f64") return value;
-    throw std::runtime_error("dataset type must be one of: f16, f32, f64");
+    if (value == "i8") return "int8";
+    if (value == "f16h") return "f16hn";
+    if (value == "f16bit") return "f16b";
+    if (value == "f16by") return "f16byte";
+    if (value == "f32nibble") return "f32n";
+    if (value == "f32h") return "f32hn";
+    if (value == "f32bit") return "f32b";
+    if (value == "f16" || value == "f16hn" || value == "f16b" || value == "f16byte" ||
+        value == "f32" || value == "f32n" || value == "f32hn" || value == "f32b" ||
+        value == "f64" || value == "int8") {
+        return value;
+    }
+    throw std::runtime_error(
+        "dataset type must be one of: f16, f16hn, f16b, f16byte, f32, f32n, f32hn, f32b, f64, int8");
 }
 
 static uint16_t float_to_f16_bits(float value) {
@@ -116,13 +180,6 @@ static uint16_t float_to_f16_bits(float value) {
     return static_cast<uint16_t>(sign | half_exp | half_mantissa);
 }
 
-static std::string pick_default_clustering_for_type(const std::string& requested, const std::string& data_type) {
-    if (requested == "[[0,1],[2],[3]]" && data_type == "f16") {
-        return "[[0],[1]]";
-    }
-    return requested;
-}
-
 static std::string upper_copy(std::string s) {
     for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
     return s;
@@ -139,7 +196,7 @@ static void print_cpu_usage(const char* prog) {
         << "  -o, --csv-out <name>              CSV output basename (default: benchmark_results)\n"
         << "  -c, --clustering <json-like|ENUM> Clustering config\n"
         << "  -m, --cluster-mode <static|dynamic> Clustering type (default: static; dynamic = DB/gap pick)\n"
-        << "  -d, --data-type <f16|f32|f64>     Dataset type (optional; inferred from file by default)\n"
+        << "  -d, --data-type <f16|f16hn|f16b|f16byte|f32|f32n|f32hn|f32b|f64|int8> Dataset type (optional; inferred from file by default)\n"
         << "  -h, --help                        Show this help\n"
         << "\nLegacy positional mode is still accepted:\n"
         << "  " << prog << " <filepath> <block_size_kb> <threads> <csv_out> <clustering_json>\n";
@@ -266,7 +323,8 @@ static std::vector<Cluster> parse_clustering_json_like(const std::string& text) 
 }
 
 static std::vector<std::vector<Cluster>> enumerate_clusterings_for_width(size_t type_width) {
-    if (type_width == 4) {
+    // int8 expands to 4 half-nibble lanes; f16 expands to 4 nibble lanes; both share f32's 4-lane ENUM
+    if (type_width == 1 || type_width == 2 || type_width == 4) {
         return {
             {{0,1,2,3}},
             {{0},{1,2,3}}, {{1},{0,2,3}}, {{2},{0,1,3}}, {{3},{0,1,2}},
@@ -296,7 +354,33 @@ static std::vector<std::vector<Cluster>> enumerate_clusterings_for_width(size_t 
             {{0,1,2},{3},{4,5},{6},{7}}
         };
     }
-    throw std::runtime_error("ENUM is supported only for type width 4 and 8");
+    // f32hn / f16b: half-nibble / bit lanes — layouts natural to this width only.
+    if (type_width == 16) {
+        return {
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15}},                 // all together
+            {{0,1},{2,3},{4,5},{6,7},{8,9},{10,11},{12,13},{14,15}}, // parent nibbles
+            {{0,1,2,3},{4,5,6,7},{8,9,10,11},{12,13,14,15}},         // bytes
+            {{0,1,2,3,4,5,6,7},{8,9,10,11,12,13,14,15}},             // low/high half
+            {{0,2,4,6,8,10,12,14},{1,3,5,7,9,11,13,15}},             // even/odd lanes
+            {{0,1},{2,3,4,5,6,7},{8,9},{10,11},{12,13},{14,15}},     // keep LSBs, merge mid
+            {{0,1,2,3},{4,5,6,7,8,9,10,11},{12,13,14,15}},           // head/mid/tail
+            {{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15}},
+        };
+    }
+    // f32b: bit lanes — byte/nibble groups, even/odd, IEEE-ish splits.
+    if (type_width == 32) {
+        return {
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31}},
+            {{0,1,2,3},{4,5,6,7},{8,9,10,11},{12,13,14,15},{16,17,18,19},{20,21,22,23},{24,25,26,27},{28,29,30,31}}, // nibbles
+            {{0,1,2,3,4,5,6,7},{8,9,10,11,12,13,14,15},{16,17,18,19,20,21,22,23},{24,25,26,27,28,29,30,31}}, // bytes
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15},{16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31}}, // low/high 16
+            {{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30},{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31}}, // even/odd
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30},{31}}, // mant / exp / sign
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30,31}}, // mant / (exp+sign)
+            {{0,1,2,3},{4,5,6,7,8,9,10,11,12,13,14,15},{16,17,18,19},{20,21,22,23},{24,25,26,27},{28,29,30,31}},
+        };
+    }
+    throw std::runtime_error("ENUM is supported only for type width 1, 2, 4, 8, 16, and 32");
 }
 
 static std::vector<std::vector<Cluster>> resolve_clusterings(const std::string& clustering_arg, size_t type_width) {
@@ -319,16 +403,72 @@ static std::vector<Cluster> to_tdt_clusters(const std::vector<std::vector<int>>&
     return out;
 }
 
+static std::vector<uint8_t> expand_lanes_for_pick(
+    LaneExpandMode expand_mode,
+    const uint8_t* raw_ptr,
+    size_t total_bytes,
+    int& lane_width) {
+    lane_width = 0;
+    switch (expand_mode) {
+        case LaneExpandMode::Int8HalfNibbles: {
+            const size_t n = total_bytes;
+            lane_width = static_cast<int>(kInt8HalfNibbleLanes);
+            return expand_int8_to_half_nibble_bytes(raw_ptr, n);
+        }
+        case LaneExpandMode::F16Nibbles: {
+            const size_t n = total_bytes / 2;
+            lane_width = static_cast<int>(kF16NibbleLanes);
+            return expand_f16_to_nibble_bytes(raw_ptr, n);
+        }
+        case LaneExpandMode::F16HalfNibbles: {
+            const size_t n = total_bytes / 2;
+            lane_width = static_cast<int>(kF16HalfNibbleLanes);
+            return expand_f16_to_half_nibble_bytes(raw_ptr, n);
+        }
+        case LaneExpandMode::F32Nibbles: {
+            const size_t n = total_bytes / 4;
+            lane_width = static_cast<int>(kF32NibbleLanes);
+            return expand_f32_to_nibble_bytes(raw_ptr, n);
+        }
+        case LaneExpandMode::F32HalfNibbles: {
+            const size_t n = total_bytes / 4;
+            lane_width = static_cast<int>(kF32HalfNibbleLanes);
+            return expand_f32_to_half_nibble_bytes(raw_ptr, n);
+        }
+        case LaneExpandMode::F32Bits: {
+            const size_t n = total_bytes / 4;
+            lane_width = static_cast<int>(kF32BitLanes);
+            return expand_f32_to_bit_bytes(raw_ptr, n);
+        }
+        case LaneExpandMode::F16Bits: {
+            const size_t n = total_bytes / 2;
+            lane_width = static_cast<int>(kF16BitLanes);
+            return expand_f16_to_bit_bytes(raw_ptr, n);
+        }
+        default:
+            return {};
+    }
+}
+
 static std::vector<std::vector<Cluster>> resolve_clusterings_for_run(
     const std::string& cluster_mode,
     const std::string& clustering_arg,
     size_t type_width,
+    LaneExpandMode expand_mode,
     const uint8_t* raw_ptr,
     size_t total_bytes,
     ClusteringRunInfo& run_info) {
     if (cluster_mode == "dynamic") {
         run_info.mode = "dynamic";
-        const TdtClusterPickResult picked = pick_clustering(raw_ptr, total_bytes, static_cast<int>(type_width));
+        TdtClusterPickResult picked;
+        if (expand_mode != LaneExpandMode::None) {
+            int lane_width = 0;
+            const std::vector<uint8_t> expanded =
+                expand_lanes_for_pick(expand_mode, raw_ptr, total_bytes, lane_width);
+            picked = pick_clustering(expanded.data(), expanded.size(), lane_width);
+        } else {
+            picked = pick_clustering(raw_ptr, total_bytes, static_cast<int>(type_width));
+        }
         run_info.cluster_seconds = picked.cluster_seconds;
         run_info.sample_seconds = picked.sample_seconds;
         run_info.feature_seconds = picked.feature_seconds;
@@ -364,7 +504,8 @@ static std::string clustering_to_string(const std::vector<Cluster>& clustering) 
 template <typename T>
 void run_benchmark(const std::string& name, const std::vector<T>& data, size_t block_size, int thread_count,
                    const std::vector<Cluster>& clustering, std::ofstream& csv_file,
-                   const ClusteringRunInfo& run_info) {
+                   const ClusteringRunInfo& run_info,
+                   LaneExpandMode expand_mode = LaneExpandMode::None) {
     // 1. Generate Synthetic Data (Sine + Noise)
     auto data_elements = data.size();
 
@@ -376,59 +517,108 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
     size_t num_blocks = data_elements / block_size;
     double original_mb = static_cast<double>(total_bytes) / (1024 * 1024);
 
+    // Sub-byte modes shuffle logical lanes from packed elements.
+    const uint8_t* tdt_ptr = raw_ptr;
+    size_t tdt_type_width = type_width;
+    size_t packed_element_bytes = 0;
+    TdtWirePack wire_pack = TdtWirePack::None;
+    if (expand_mode == LaneExpandMode::Int8HalfNibbles) {
+        tdt_type_width = kInt8HalfNibbleLanes;
+        packed_element_bytes = 1;
+        wire_pack = TdtWirePack::HalfNibbles;
+    } else if (expand_mode == LaneExpandMode::F16HalfNibbles) {
+        tdt_type_width = kF16HalfNibbleLanes;
+        packed_element_bytes = 2;
+        wire_pack = TdtWirePack::HalfNibbles;
+    } else if (expand_mode == LaneExpandMode::F16Bits) {
+        tdt_type_width = kF16BitLanes;
+        packed_element_bytes = 2;
+        wire_pack = TdtWirePack::Bits;
+    } else if (expand_mode == LaneExpandMode::F32Nibbles) {
+        tdt_type_width = kF32NibbleLanes;
+        packed_element_bytes = 4;
+        wire_pack = TdtWirePack::Nibbles;
+    } else if (expand_mode == LaneExpandMode::F32HalfNibbles) {
+        tdt_type_width = kF32HalfNibbleLanes;
+        packed_element_bytes = 4;
+        wire_pack = TdtWirePack::HalfNibbles;
+    } else if (expand_mode == LaneExpandMode::F32Bits) {
+        tdt_type_width = kF32BitLanes;
+        packed_element_bytes = 4;
+        wire_pack = TdtWirePack::Bits;
+    } else if (expand_mode == LaneExpandMode::F16Nibbles) {
+        tdt_type_width = kF16NibbleLanes;
+        packed_element_bytes = 2;
+        wire_pack = TdtWirePack::Nibbles;
+    }
+
     std::cout << std::fixed << std::setprecision(6);
     std::cout << "\n========================================================\n";
     std::cout << "Benchmark: " << name << "\n";
     std::cout << "Data: " << original_mb << " MB (" << total_bytes << " bytes)"
               << " | Block Size: " << block_size * type_width / 1024 << " KB"
-              << " | Type Width: " << type_width << " bytes\n";
+              << " | Type Width: " << type_width << " bytes";
+    if (expand_mode == LaneExpandMode::Int8HalfNibbles) {
+        std::cout << " (TDT on " << kInt8HalfNibbleLanes << " half-nibble lanes)";
+    } else if (expand_mode == LaneExpandMode::F16HalfNibbles) {
+        std::cout << " (TDT on " << kF16HalfNibbleLanes << " half-nibble lanes)";
+    } else if (expand_mode == LaneExpandMode::F16Bits) {
+        std::cout << " (TDT on " << kF16BitLanes << " bit lanes)";
+    } else if (expand_mode == LaneExpandMode::F32Nibbles) {
+        std::cout << " (TDT on " << kF32NibbleLanes << " nibble lanes)";
+    } else if (expand_mode == LaneExpandMode::F32HalfNibbles) {
+        std::cout << " (TDT on " << kF32HalfNibbleLanes << " half-nibble lanes)";
+    } else if (expand_mode == LaneExpandMode::F32Bits) {
+        std::cout << " (TDT on " << kF32BitLanes << " bit lanes)";
+    } else if (expand_mode == LaneExpandMode::F16Nibbles) {
+        std::cout << " (TDT on " << kF16NibbleLanes << " nibble lanes)";
+    }
+    std::cout << "\n";
     std::cout << "Threads: " << thread_count << "\n";
     if (run_info.mode == "dynamic") {
         std::cout << "Clustering time: " << run_info.cluster_seconds << "s (sample: " << run_info.sample_seconds << "s, feature: " << run_info.feature_seconds << "s, hierarchical: " << run_info.hierarchical_seconds << "s, metric: " << run_info.metric_seconds << "s)\n";
     } else {
-        std::cout << "Clustering: " << run_info.mode << " (config from -c)\n";
+        std::cout << "Clustering: " << run_info.mode << clustering_to_string(clustering) << " (config from -c)\n";
     }
     std::cout << "========================================================\n";
 
-    // Run Zstd baselines from zstd.h
+    // Baselines always compress the original packed bytes.
     const MethodResult zstd_standalone = run_zstd_standalone(raw_ptr, total_bytes);
     const MethodResult zstd_native_mt = run_zstd_native_mt(raw_ptr, total_bytes, thread_count);
     const MethodResult zstd_blocked = run_zstd_blocked(raw_ptr, num_blocks, block_bytes);
-
-    // Run TDT configs from tdt.h
     const std::string clustering_text = clustering_to_string(clustering);
-    validate_clustering(clustering, type_width);
-    const MethodResult tdt_blocked = run_tdt_blocked(raw_ptr, num_blocks, block_size, type_width, clustering);
-    const MethodResult tdt_noblock = run_tdt_noblock(raw_ptr, data_elements, type_width, clustering);
-    const MethodResult tdt_noblock_mt = run_tdt_noblock_mt(raw_ptr, data_elements, type_width, clustering, thread_count);
+    validate_clustering(clustering, tdt_type_width);
+    const MethodResult tdt_blocked = run_tdt_blocked(tdt_ptr, num_blocks, block_size, tdt_type_width, clustering, 3, wire_pack, packed_element_bytes);
+    const MethodResult tdt_noblock = run_tdt_noblock(tdt_ptr, data_elements, tdt_type_width, clustering, 3, wire_pack, packed_element_bytes);
+    const MethodResult tdt_noblock_mt = run_tdt_noblock_mt(tdt_ptr, data_elements, tdt_type_width, clustering, thread_count, 3, wire_pack, packed_element_bytes);
 
 #ifdef HAVE_BZIP2
     const MethodResult bzip2_result = run_bzip2_standalone(raw_ptr, total_bytes);
     const MethodResult bzip2_result_mt = run_bzip2_native_mt(raw_ptr, total_bytes, thread_count);
-    const MethodResult tdt_bzip2_blocked = run_tdt_bzip_blocked(raw_ptr, num_blocks, block_size, type_width, clustering);
-    const MethodResult tdt_bzip2_noblock = run_tdt_bzip_noblock(raw_ptr, data_elements, type_width, clustering);
-    const MethodResult tdt_bzip2_noblock_mt = run_tdt_bzip_noblock_mt(raw_ptr, data_elements, type_width, clustering, thread_count);
+    const MethodResult tdt_bzip2_blocked = run_tdt_bzip_blocked(tdt_ptr, num_blocks, block_size, tdt_type_width, clustering, 9, wire_pack, packed_element_bytes);
+    const MethodResult tdt_bzip2_noblock = run_tdt_bzip_noblock(tdt_ptr, data_elements, tdt_type_width, clustering, 9, wire_pack, packed_element_bytes);
+    const MethodResult tdt_bzip2_noblock_mt = run_tdt_bzip_noblock_mt(tdt_ptr, data_elements, tdt_type_width, clustering, thread_count, 9, wire_pack, packed_element_bytes);
 #endif
 #ifdef HAVE_LZ4
     const MethodResult lz4_result = run_lz4_standalone(raw_ptr, total_bytes);
     const MethodResult lz4_result_mt = run_lz4_native_mt(raw_ptr, total_bytes, thread_count);
-    const MethodResult tdt_lz4_blocked = run_tdt_lz4_blocked(raw_ptr, num_blocks, block_size, type_width, clustering);
-    const MethodResult tdt_lz4_noblock = run_tdt_lz4_noblock(raw_ptr, data_elements, type_width, clustering);
-    const MethodResult tdt_lz4_noblock_mt = run_tdt_lz4_noblock_mt(raw_ptr, data_elements, type_width, clustering, thread_count);
+    const MethodResult tdt_lz4_blocked = run_tdt_lz4_blocked(tdt_ptr, num_blocks, block_size, tdt_type_width, clustering, wire_pack, packed_element_bytes);
+    const MethodResult tdt_lz4_noblock = run_tdt_lz4_noblock(tdt_ptr, data_elements, tdt_type_width, clustering, wire_pack, packed_element_bytes);
+    const MethodResult tdt_lz4_noblock_mt = run_tdt_lz4_noblock_mt(tdt_ptr, data_elements, tdt_type_width, clustering, thread_count, wire_pack, packed_element_bytes);
 #endif
 #ifdef HAVE_SNAPPY
     const MethodResult snappy_result = run_snappy_standalone(raw_ptr, total_bytes);
     const MethodResult snappy_result_mt = run_snappy_native_mt(raw_ptr, total_bytes, thread_count);
-    const MethodResult tdt_snappy_blocked = run_tdt_snappy_blocked(raw_ptr, num_blocks, block_size, type_width, clustering);
-    const MethodResult tdt_snappy_noblock = run_tdt_snappy_noblock(raw_ptr, data_elements, type_width, clustering);
-    const MethodResult tdt_snappy_noblock_mt = run_tdt_snappy_noblock_mt(raw_ptr, data_elements, type_width, clustering, thread_count);
+    const MethodResult tdt_snappy_blocked = run_tdt_snappy_blocked(tdt_ptr, num_blocks, block_size, tdt_type_width, clustering, wire_pack, packed_element_bytes);
+    const MethodResult tdt_snappy_noblock = run_tdt_snappy_noblock(tdt_ptr, data_elements, tdt_type_width, clustering, wire_pack, packed_element_bytes);
+    const MethodResult tdt_snappy_noblock_mt = run_tdt_snappy_noblock_mt(tdt_ptr, data_elements, tdt_type_width, clustering, thread_count, wire_pack, packed_element_bytes);
 #endif
 #ifdef HAVE_ZLIB
     const MethodResult zlib_result = run_zlib_standalone(raw_ptr, total_bytes);
     const MethodResult zlib_result_mt = run_zlib_native_mt(raw_ptr, total_bytes, thread_count);
-    const MethodResult tdt_zlib_blocked = run_tdt_zlib_blocked(raw_ptr, num_blocks, block_size, type_width, clustering);
-    const MethodResult tdt_zlib_noblock = run_tdt_zlib_noblock(raw_ptr, data_elements, type_width, clustering);
-    const MethodResult tdt_zlib_noblock_mt = run_tdt_zlib_noblock_mt(raw_ptr, data_elements, type_width, clustering, thread_count);
+    const MethodResult tdt_zlib_blocked = run_tdt_zlib_blocked(tdt_ptr, num_blocks, block_size, tdt_type_width, clustering, 9, wire_pack, packed_element_bytes);
+    const MethodResult tdt_zlib_noblock = run_tdt_zlib_noblock(tdt_ptr, data_elements, tdt_type_width, clustering, 9, wire_pack, packed_element_bytes);
+    const MethodResult tdt_zlib_noblock_mt = run_tdt_zlib_noblock_mt(tdt_ptr, data_elements, tdt_type_width, clustering, thread_count, 9, wire_pack, packed_element_bytes);
 #endif
 #ifdef HAVE_BLOSC
     const MethodResult blosc_result = run_blosc_standalone(raw_ptr, total_bytes, type_width);
@@ -661,16 +851,32 @@ int main(int argc, char** argv) {
         const std::string data_type = data_type_override.empty()
                                       ? normalize_data_type(inferred.data_type)
                                       : data_type_override;
-        auto sdr_info = parse_sdrbench_path(filepath, data_type);
-        const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
-        const size_t type_width = (data_type == "f16") ? sizeof(uint16_t)
-                                 : (data_type == "f32") ? sizeof(float)
-                                                        : sizeof(double);
+        auto sdr_info = parse_sdrbench_path(filepath,
+            is_f16_family(data_type) ? "f16" : (is_f32_subbyte(data_type) ? "f32" : data_type));
+        const std::string clustering_arg = args.clustering_arg;
+        const LaneExpandMode expand_mode = lane_expand_mode_for(data_type);
+        const size_t element_width = (data_type == "int8") ? sizeof(int8_t)
+                                   : is_f16_family(data_type) ? sizeof(uint16_t)
+                                   : is_f32_family(data_type) ? sizeof(float)
+                                                          : sizeof(double);
+        const size_t type_width = cluster_type_width(data_type, element_width);
 
         const std::string ext = std::filesystem::path(filepath).extension().string();
         bool is_tsv = ext == ".tsv" || ext == ".TSV";
 
-        if (data_type == "f16") {
+        if (data_type == "int8") {
+            std::vector<int8_t> data;
+            data = is_tsv ? loadTSVDataset<int8_t>(filepath) : load_sdrbench_file<int8_t>(filepath);
+            size_t block_elements = (block_size_kb * KB) / sizeof(int8_t);
+            const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
+            const size_t total_bytes = data.size() * sizeof(int8_t);
+            ClusteringRunInfo run_info;
+            const auto clusterings = resolve_clusterings_for_run(
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
+            }
+        } else if (is_f16_family(data_type)) {
             std::vector<uint16_t> data;
             data = is_tsv ? loadTSVDataset<uint16_t>(filepath) : load_sdrbench_file<uint16_t>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(uint16_t);
@@ -678,11 +884,11 @@ int main(int argc, char** argv) {
             const size_t total_bytes = data.size() * sizeof(uint16_t);
             ClusteringRunInfo run_info;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
             for (const auto& clustering : clusterings) {
-                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info);
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
             }
-        } else if (data_type == "f32"){
+        } else if (is_f32_family(data_type)) {
             std::vector<float> data;
             data = is_tsv ? loadTSVDataset<float>(filepath) : load_sdrbench_file<float>(filepath);
             size_t block_elements = (block_size_kb * KB) / sizeof(float);
@@ -690,9 +896,9 @@ int main(int argc, char** argv) {
             const size_t total_bytes = data.size() * sizeof(float);
             ClusteringRunInfo run_info;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
             for (const auto& clustering : clusterings) {
-                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info);
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
             }
         } else if (data_type == "f64") {
             std::vector<double> data;
@@ -702,22 +908,41 @@ int main(int argc, char** argv) {
             const size_t total_bytes = data.size() * sizeof(double);
             ClusteringRunInfo run_info;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
             for (const auto& clustering : clusterings) {
-                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info);
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
             }
         } else {
             throw std::runtime_error("Unsupported dataset type: " + data_type);
         }
     } else if (filepath == "RANDOM"){
         const std::string data_type = data_type_override.empty() ? "f32" : data_type_override;
-        const std::string clustering_arg = pick_default_clustering_for_type(args.clustering_arg, data_type);
-        const size_t type_width = (data_type == "f16") ? sizeof(uint16_t)
-                                 : (data_type == "f32") ? sizeof(float)
-                                                        : sizeof(double);
+        const std::string clustering_arg = args.clustering_arg;
+        const LaneExpandMode expand_mode = lane_expand_mode_for(data_type);
+        const size_t element_width = (data_type == "int8") ? sizeof(int8_t)
+                                   : is_f16_family(data_type) ? sizeof(uint16_t)
+                                   : is_f32_family(data_type) ? sizeof(float)
+                                                          : sizeof(double);
+        const size_t type_width = cluster_type_width(data_type, element_width);
         const size_t random_bytes = random_size_mib * MB * sizeof(float);
 
-        if (data_type == "f16") {
+        if (data_type == "int8") {
+            size_t data_elements = random_bytes / sizeof(int8_t);
+            std::vector<int8_t> data(data_elements);
+            for (size_t i = 0; i < data_elements; ++i) {
+                data[i] = static_cast<int8_t>(
+                    static_cast<int>(std::sin(i * 0.01) * 100.0) + (rand() % 21) - 10);
+            }
+            size_t block_elements = (block_size_kb * KB) / sizeof(int8_t);
+            const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
+            const size_t total_bytes = data.size() * sizeof(int8_t);
+            ClusteringRunInfo run_info;
+            const auto clusterings = resolve_clusterings_for_run(
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
+            for (const auto& clustering : clusterings) {
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
+            }
+        } else if (is_f16_family(data_type)) {
             size_t data_elements = random_bytes / sizeof(uint16_t);
             std::vector<uint16_t> data(data_elements);
             for (size_t i = 0; i < data_elements; ++i) {
@@ -729,11 +954,11 @@ int main(int argc, char** argv) {
             const size_t total_bytes = data.size() * sizeof(uint16_t);
             ClusteringRunInfo run_info;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
             for (const auto& clustering : clusterings) {
-                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info);
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
             }
-        } else if (data_type == "f32") {
+        } else if (is_f32_family(data_type)) {
             size_t data_elements = random_bytes / sizeof(float);
             std::vector<float> data(data_elements);
             for (size_t i = 0; i < data_elements; ++i) {
@@ -744,9 +969,9 @@ int main(int argc, char** argv) {
             const size_t total_bytes = data.size() * sizeof(float);
             ClusteringRunInfo run_info;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
             for (const auto& clustering : clusterings) {
-                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info);
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
             }
         } else if (data_type == "f64") {
             size_t data_elements = random_bytes / sizeof(double);
@@ -759,9 +984,9 @@ int main(int argc, char** argv) {
             const size_t total_bytes = data.size() * sizeof(double);
             ClusteringRunInfo run_info;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
             for (const auto& clustering : clusterings) {
-                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info);
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
             }
         } else {
             throw std::runtime_error("Unsupported dataset type: " + data_type);

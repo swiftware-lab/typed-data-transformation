@@ -36,6 +36,7 @@
 #include "tdt_snappy_bench.h"
 #include "tdt_zlib_bench.h"
 #include "../clustering_cpp/clustering_pick.hpp"
+#include "f32_auto_pick.h"
 
 enum class LaneExpandMode {
     None,
@@ -56,7 +57,7 @@ static LaneExpandMode lane_expand_mode_for(const std::string& data_type) {
     if (data_type == "f32hn") return LaneExpandMode::F32HalfNibbles;
     if (data_type == "f32n") return LaneExpandMode::F32Nibbles;
     if (data_type == "int8") return LaneExpandMode::Int8HalfNibbles;
-    // f16byte / f32 / f64: raw byte lanes, no expand
+    // f16byte / f32byte / f64: raw byte lanes, no expand
     return LaneExpandMode::None;
 }
 
@@ -74,7 +75,7 @@ static bool is_f16_family(const std::string& data_type) {
 }
 
 static bool is_f32_family(const std::string& data_type) {
-    return data_type == "f32" || data_type == "f32n" || data_type == "f32hn" || data_type == "f32b";
+    return data_type == "f32byte" || data_type == "f32auto" || data_type == "f32n" || data_type == "f32hn" || data_type == "f32b";
 }
 
 static bool is_f32_subbyte(const std::string& data_type) {
@@ -95,6 +96,7 @@ struct CpuCliOptions {
 
 struct ClusteringRunInfo {
     std::string mode = "static";
+    double pick_seconds = 0.0;
     double cluster_seconds = 0.0;
     std::string metric;
     int k = 0;
@@ -128,20 +130,15 @@ static int parse_int_arg_min1(const std::string& value, const char* name) {
 static std::string normalize_data_type(std::string value) {
     for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if (value.empty()) return value;
-    if (value == "i8") return "int8";
-    if (value == "f16h") return "f16hn";
-    if (value == "f16bit") return "f16b";
-    if (value == "f16by") return "f16byte";
-    if (value == "f32nibble") return "f32n";
-    if (value == "f32h") return "f32hn";
-    if (value == "f32bit") return "f32b";
+    // .f32 file extension / legacy CLI name → raw byte-lane pathway
+    if (value == "f32") value = "f32byte";
     if (value == "f16" || value == "f16hn" || value == "f16b" || value == "f16byte" ||
-        value == "f32" || value == "f32n" || value == "f32hn" || value == "f32b" ||
+        value == "f32byte" || value == "f32auto" || value == "f32n" || value == "f32hn" || value == "f32b" ||
         value == "f64" || value == "int8") {
         return value;
     }
     throw std::runtime_error(
-        "dataset type must be one of: f16, f16hn, f16b, f16byte, f32, f32n, f32hn, f32b, f64, int8");
+        "dataset type must be one of: f16, f16hn, f16b, f16byte, f32auto, f32byte, f32n, f32hn, f32b, f64, int8");
 }
 
 static uint16_t float_to_f16_bits(float value) {
@@ -196,7 +193,7 @@ static void print_cpu_usage(const char* prog) {
         << "  -o, --csv-out <name>              CSV output basename (default: benchmark_results)\n"
         << "  -c, --clustering <json-like|ENUM> Clustering config\n"
         << "  -m, --cluster-mode <static|dynamic> Clustering type (default: static; dynamic = DB/gap pick)\n"
-        << "  -d, --data-type <f16|f16hn|f16b|f16byte|f32|f32n|f32hn|f32b|f64|int8> Dataset type (optional; inferred from file by default)\n"
+        << "  -d, --data-type <f16|f16hn|f16b|f16byte|f32auto|f32byte|f32n|f32hn|f32b|f64|int8> Dataset type (optional; inferred from file by default)\n"
         << "  -h, --help                        Show this help\n"
         << "\nLegacy positional mode is still accepted:\n"
         << "  " << prog << " <filepath> <block_size_kb> <threads> <csv_out> <clustering_json>\n";
@@ -457,9 +454,53 @@ static std::vector<std::vector<Cluster>> resolve_clusterings_for_run(
     LaneExpandMode expand_mode,
     const uint8_t* raw_ptr,
     size_t total_bytes,
-    ClusteringRunInfo& run_info) {
+    ClusteringRunInfo& run_info,
+    const std::string& data_type = "",
+    LaneExpandMode* out_expand_mode = nullptr) {
     if (cluster_mode == "dynamic") {
         run_info.mode = "dynamic";
+
+        if (data_type == "f32auto") {
+            // Byte-level pick (lane_width=4)
+            TdtClusterPickResult byte_picked = pick_clustering(raw_ptr, total_bytes, 4);
+
+            // Nibble-level pick (lane_width=8, expanded)
+            const size_t num_elements = total_bytes / 4;
+            std::vector<uint8_t> nibble_expanded = expand_f32_to_nibble_bytes(raw_ptr, num_elements);
+            TdtClusterPickResult nibble_picked = pick_clustering(
+                nibble_expanded.data(), nibble_expanded.size(), static_cast<int>(kF32NibbleLanes));
+
+            // Run the auto-pick comparison on a 1% sample
+            F32AutoPickResult auto_result = f32_auto_pick(
+                raw_ptr, total_bytes, byte_picked, nibble_picked);
+
+            run_info.pick_seconds = auto_result.pick_seconds;
+
+            // Use the winning pick's clustering info for run_info
+            const TdtClusterPickResult& winner_pick =
+                auto_result.use_nibble ? nibble_picked : byte_picked;
+            run_info.cluster_seconds = winner_pick.cluster_seconds;
+            run_info.sample_seconds = winner_pick.sample_seconds;
+            run_info.feature_seconds = winner_pick.feature_seconds;
+            run_info.hierarchical_seconds = winner_pick.hierarchical_seconds;
+            run_info.metric_seconds = winner_pick.metric_seconds;
+            run_info.metric = winner_pick.metric;
+            run_info.k = winner_pick.k;
+            run_info.score = winner_pick.score;
+
+            if (out_expand_mode) {
+                *out_expand_mode = auto_result.use_nibble
+                    ? LaneExpandMode::F32Nibbles : LaneExpandMode::None;
+            }
+
+            std::cout << "f32auto pick: winner=" << auto_result.winner
+                      << " (pick_seconds=" << auto_result.pick_seconds << "s)\n";
+            std::cout << "Dynamic clustering: "
+                      << (auto_result.use_nibble ? nibble_picked.clustering_json : byte_picked.clustering_json)
+                      << "\n";
+            return {auto_result.clustering};
+        }
+
         TdtClusterPickResult picked;
         if (expand_mode != LaneExpandMode::None) {
             int lane_width = 0;
@@ -576,6 +617,9 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
     std::cout << "\n";
     std::cout << "Threads: " << thread_count << "\n";
     if (run_info.mode == "dynamic") {
+        if (run_info.pick_seconds > 0.0) {
+            std::cout << "Pick time: " << run_info.pick_seconds << "s\n";
+        }
         std::cout << "Clustering time: " << run_info.cluster_seconds << "s (sample: " << run_info.sample_seconds << "s, feature: " << run_info.feature_seconds << "s, hierarchical: " << run_info.hierarchical_seconds << "s, metric: " << run_info.metric_seconds << "s)\n";
     } else {
         std::cout << "Clustering: " << run_info.mode << clustering_to_string(clustering) << " (config from -c)\n";
@@ -689,6 +733,7 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
                  << type_width << ","
                  << thread_count << ","
                  << run_info.mode << ","
+                 << run_info.pick_seconds << ","
                  << run_info.cluster_seconds << ","
                  << run_info.sample_seconds << ","
                  << run_info.feature_seconds << ","
@@ -830,7 +875,7 @@ int main(int argc, char** argv) {
 //                "compress_seconds,decompress_seconds,verify\n";
 
     csv_file << "benchmark,method,block_bytes,block_kb,input_size_bytes,input_size_mb,type_width,threads,"
-                "cluster_mode,cluster_seconds,sample_seconds,feature_seconds,"
+                "cluster_mode,pick_seconds,cluster_seconds,sample_seconds,feature_seconds,"
                 "hierarchical_seconds,metric_seconds,"
                 "cluster_metric,cluster_k,cluster_score,"
                 "clustering,"
@@ -895,10 +940,11 @@ int main(int argc, char** argv) {
             const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
             const size_t total_bytes = data.size() * sizeof(float);
             ClusteringRunInfo run_info;
+            LaneExpandMode effective_expand = expand_mode;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info, data_type, &effective_expand);
             for (const auto& clustering : clusterings) {
-                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
+                run_benchmark(sdr_info.rel_path, data, block_elements, num_threads, clustering, csv_file, run_info, effective_expand);
             }
         } else if (data_type == "f64") {
             std::vector<double> data;
@@ -916,7 +962,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Unsupported dataset type: " + data_type);
         }
     } else if (filepath == "RANDOM"){
-        const std::string data_type = data_type_override.empty() ? "f32" : data_type_override;
+        const std::string data_type = data_type_override.empty() ? "f32byte" : data_type_override;
         const std::string clustering_arg = args.clustering_arg;
         const LaneExpandMode expand_mode = lane_expand_mode_for(data_type);
         const size_t element_width = (data_type == "int8") ? sizeof(int8_t)
@@ -968,10 +1014,11 @@ int main(int argc, char** argv) {
             const uint8_t* raw_ptr = reinterpret_cast<const uint8_t*>(data.data());
             const size_t total_bytes = data.size() * sizeof(float);
             ClusteringRunInfo run_info;
+            LaneExpandMode effective_expand = expand_mode;
             const auto clusterings = resolve_clusterings_for_run(
-                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info);
+                cluster_mode, clustering_arg, type_width, expand_mode, raw_ptr, total_bytes, run_info, data_type, &effective_expand);
             for (const auto& clustering : clusterings) {
-                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info, expand_mode);
+                run_benchmark(filepath, data, block_elements, num_threads, clustering, csv_file, run_info, effective_expand);
             }
         } else if (data_type == "f64") {
             size_t data_elements = random_bytes / sizeof(double);

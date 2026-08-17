@@ -7,8 +7,6 @@
 
 constexpr size_t kF16BitLanes = 16;
 
-// Expand each little-endian f16 element into 16 bit lanes (values 0/1):
-// lanes 0..7 from byte0 bits 0..7, lanes 8..15 from byte1 bits 0..7.
 inline std::vector<uint8_t> expand_f16_to_bit_bytes(const uint8_t* raw, size_t num_elements) {
     std::vector<uint8_t> out(num_elements * kF16BitLanes);
     for (size_t i = 0; i < num_elements; ++i) {

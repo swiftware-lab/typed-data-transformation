@@ -320,7 +320,7 @@ static std::vector<Cluster> parse_clustering_json_like(const std::string& text) 
 }
 
 static std::vector<std::vector<Cluster>> enumerate_clusterings_for_width(size_t type_width) {
-    // int8 expands to 4 half-nibble lanes; f16 expands to 4 nibble lanes; both share f32's 4-lane ENUM
+    // widths 1/2/4 share the 4-lane ENUM
     if (type_width == 1 || type_width == 2 || type_width == 4) {
         return {
             {{0,1,2,3}},
@@ -351,29 +351,27 @@ static std::vector<std::vector<Cluster>> enumerate_clusterings_for_width(size_t 
             {{0,1,2},{3},{4,5},{6},{7}}
         };
     }
-    // f32hn / f16b: half-nibble / bit lanes — layouts natural to this width only.
     if (type_width == 16) {
         return {
-            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15}},                 // all together
-            {{0,1},{2,3},{4,5},{6,7},{8,9},{10,11},{12,13},{14,15}}, // parent nibbles
-            {{0,1,2,3},{4,5,6,7},{8,9,10,11},{12,13,14,15}},         // bytes
-            {{0,1,2,3,4,5,6,7},{8,9,10,11,12,13,14,15}},             // low/high half
-            {{0,2,4,6,8,10,12,14},{1,3,5,7,9,11,13,15}},             // even/odd lanes
-            {{0,1},{2,3,4,5,6,7},{8,9},{10,11},{12,13},{14,15}},     // keep LSBs, merge mid
-            {{0,1,2,3},{4,5,6,7,8,9,10,11},{12,13,14,15}},           // head/mid/tail
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15}},
+            {{0,1},{2,3},{4,5},{6,7},{8,9},{10,11},{12,13},{14,15}},
+            {{0,1,2,3},{4,5,6,7},{8,9,10,11},{12,13,14,15}},
+            {{0,1,2,3,4,5,6,7},{8,9,10,11,12,13,14,15}},
+            {{0,2,4,6,8,10,12,14},{1,3,5,7,9,11,13,15}},
+            {{0,1},{2,3,4,5,6,7},{8,9},{10,11},{12,13},{14,15}},
+            {{0,1,2,3},{4,5,6,7,8,9,10,11},{12,13,14,15}},
             {{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15}},
         };
     }
-    // f32b: bit lanes — byte/nibble groups, even/odd, IEEE-ish splits.
     if (type_width == 32) {
         return {
             {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31}},
-            {{0,1,2,3},{4,5,6,7},{8,9,10,11},{12,13,14,15},{16,17,18,19},{20,21,22,23},{24,25,26,27},{28,29,30,31}}, // nibbles
-            {{0,1,2,3,4,5,6,7},{8,9,10,11,12,13,14,15},{16,17,18,19,20,21,22,23},{24,25,26,27,28,29,30,31}}, // bytes
-            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15},{16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31}}, // low/high 16
-            {{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30},{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31}}, // even/odd
-            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30},{31}}, // mant / exp / sign
-            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30,31}}, // mant / (exp+sign)
+            {{0,1,2,3},{4,5,6,7},{8,9,10,11},{12,13,14,15},{16,17,18,19},{20,21,22,23},{24,25,26,27},{28,29,30,31}},
+            {{0,1,2,3,4,5,6,7},{8,9,10,11,12,13,14,15},{16,17,18,19,20,21,22,23},{24,25,26,27,28,29,30,31}},
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15},{16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31}},
+            {{0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30},{1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31}},
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30},{31}},
+            {{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22},{23,24,25,26,27,28,29,30,31}},
             {{0,1,2,3},{4,5,6,7,8,9,10,11,12,13,14,15},{16,17,18,19},{20,21,22,23},{24,25,26,27},{28,29,30,31}},
         };
     }
@@ -461,22 +459,18 @@ static std::vector<std::vector<Cluster>> resolve_clusterings_for_run(
         run_info.mode = "dynamic";
 
         if (data_type == "f32auto") {
-            // Byte-level pick (lane_width=4)
             TdtClusterPickResult byte_picked = pick_clustering(raw_ptr, total_bytes, 4);
 
-            // Nibble-level pick (lane_width=8, expanded)
             const size_t num_elements = total_bytes / 4;
             std::vector<uint8_t> nibble_expanded = expand_f32_to_nibble_bytes(raw_ptr, num_elements);
             TdtClusterPickResult nibble_picked = pick_clustering(
                 nibble_expanded.data(), nibble_expanded.size(), static_cast<int>(kF32NibbleLanes));
 
-            // Run the auto-pick comparison on a 1% sample
             F32AutoPickResult auto_result = f32_auto_pick(
                 raw_ptr, total_bytes, byte_picked, nibble_picked);
 
             run_info.pick_seconds = auto_result.pick_seconds;
 
-            // Use the winning pick's clustering info for run_info
             const TdtClusterPickResult& winner_pick =
                 auto_result.use_nibble ? nibble_picked : byte_picked;
             run_info.cluster_seconds = winner_pick.cluster_seconds;
@@ -679,7 +673,6 @@ void run_benchmark(const std::string& name, const std::vector<T>& data, size_t b
 
 
 
-    // --- Final Results Table ---
     auto print_row = [&](const std::string& method_name,
                          size_t compressed_bytes,
                          double comp_time,

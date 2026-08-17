@@ -1,6 +1,4 @@
-// Shared optional sub-byte packing around TDT codec I/O.
-// Shuffle still sees one value per byte; codecs see packed bytes when enabled.
-// Nibbles: 2:1 (f16/f32n). HalfNibbles: 4:1 (int8/f16hn/f32hn). Bits: 8:1 (f16b/f32b).
+// Optional sub-byte packing around TDT codec io (nibbles 2:1, half-nibbles 4:1, bits 8:1)
 
 #ifndef TDT_NIBBLE_WIRE_H
 #define TDT_NIBBLE_WIRE_H
@@ -32,7 +30,7 @@ inline size_t tdt_wire_bytes(TdtWirePack wire_pack, size_t shuffled_n) {
     }
 }
 
-// After shuffle: optionally pack into pack_buf; returns ptr/size for the codec.
+// After shuffle, optionally pack, returns ptr/size for the codec
 inline void tdt_prepare_wire(TdtWirePack wire_pack,
                              const uint8_t* shuffled,
                              size_t shuffled_n,
@@ -56,7 +54,7 @@ inline void tdt_prepare_wire(TdtWirePack wire_pack,
     out_ptr = pack_buf.data();
 }
 
-// After codec decompress into `wire` (size == tdt_wire_bytes): recover shuffled bytes.
+// After codec decompress, recover shuffled bytes
 inline void tdt_from_wire(TdtWirePack wire_pack,
                           std::vector<uint8_t>&& wire,
                           size_t shuffled_n,
@@ -178,7 +176,7 @@ inline void unshuffle_block_cluster_packed(const uint8_t* cluster_stream,
     }
 }
 
-// packed_element_bytes > 0 means raw is packed; type_width is the logical lane count.
+// packed_element_bytes > 0 means raw is packed, type_width is the logical lane count
 inline size_t tdt_src_stride(size_t type_width, size_t packed_element_bytes) {
     return packed_element_bytes > 0 ? packed_element_bytes : type_width;
 }

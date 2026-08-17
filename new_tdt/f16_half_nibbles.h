@@ -8,8 +8,6 @@
 
 constexpr size_t kF16HalfNibbleLanes = 8;
 
-// Expand each little-endian f16 element into 8 half-nibble lanes (values 0..3):
-// lanes 0..3 from byte0, lanes 4..7 from byte1 (same 2-bit order as int8 half-nibbles).
 inline std::vector<uint8_t> expand_f16_to_half_nibble_bytes(const uint8_t* raw, size_t num_elements) {
     std::vector<uint8_t> out(num_elements * kF16HalfNibbleLanes);
     for (size_t i = 0; i < num_elements; ++i) {

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "f16_nibbles.h"  // pack_nibble_bytes / unpack (2:1)
+#include "f16_nibbles.h"
 
 constexpr size_t kF32NibbleLanes = 8;
 

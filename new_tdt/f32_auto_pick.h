@@ -68,8 +68,7 @@ inline std::vector<uint8_t> interval_sample_f32_raw(
     return sampled;
 }
 
-// Compress sampled data with TDT+ZSTD using the given clustering/parameters.
-// Returns total compressed size across all clusters.
+// TDT+ZSTD compressed size of sampled data for one clustering
 inline size_t tdt_zstd_compressed_size(
     const uint8_t* data_ptr,
     size_t data_elements,
@@ -106,7 +105,6 @@ inline size_t tdt_zstd_compressed_size(
     return total_compressed;
 }
 
-// Convert TdtClusterPickResult clusters to the Cluster (vector<int>) format used by TDT.
 inline std::vector<Cluster> to_tdt_clusters_auto(const std::vector<std::vector<int>>& pick_clusters) {
     std::vector<Cluster> out;
     out.reserve(pick_clusters.size());
@@ -116,8 +114,7 @@ inline std::vector<Cluster> to_tdt_clusters_auto(const std::vector<std::vector<i
     return out;
 }
 
-// Compare byte-level vs nibble-level TDT+ZSTD on a 1% sample.
-// If nibble wins by >5% compression ratio, returns nibble clustering; otherwise byte.
+// Byte vs nibble TDT+ZSTD on a sample; nibble wins if ratio is >5% better
 inline F32AutoPickResult f32_auto_pick(
     const uint8_t* raw_ptr,
     size_t total_bytes,
@@ -131,24 +128,19 @@ inline F32AutoPickResult f32_auto_pick(
     F32AutoPickResult result;
     constexpr size_t kElementBytes = 4;
 
-    // Sample the raw f32 data
     std::vector<uint8_t> sampled = interval_sample_f32_raw(raw_ptr, total_bytes, sample_fraction);
     const size_t sample_elements = sampled.size() / kElementBytes;
 
-    // Byte-level: type_width=4, no wire pack
     std::vector<Cluster> byte_clustering = to_tdt_clusters_auto(byte_pick.clusters);
     size_t byte_compressed = tdt_zstd_compressed_size(
         sampled.data(), sample_elements, kElementBytes,
         byte_clustering, TdtWirePack::None, 0);
 
-    // Nibble-level: pass raw packed f32 data; tdt_shuffle with packed_element_bytes
-    // extracts nibble lanes internally from the packed representation.
     std::vector<Cluster> nibble_clustering = to_tdt_clusters_auto(nibble_pick.clusters);
     size_t nibble_compressed = tdt_zstd_compressed_size(
         sampled.data(), sample_elements, kF32NibbleLanes,
         nibble_clustering, TdtWirePack::Nibbles, kElementBytes);
 
-    // Compare: nibble wins if its compressed size is more than 5% smaller
     const double byte_ratio = static_cast<double>(sampled.size()) / static_cast<double>(byte_compressed);
     const double nibble_ratio = static_cast<double>(sampled.size()) / static_cast<double>(nibble_compressed);
 

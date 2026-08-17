@@ -8,7 +8,6 @@
 
 constexpr size_t kF32HalfNibbleLanes = 16;
 
-// Expand each little-endian f32 element into 16 half-nibble lanes (values 0..3).
 inline std::vector<uint8_t> expand_f32_to_half_nibble_bytes(const uint8_t* raw, size_t num_elements) {
     std::vector<uint8_t> out(num_elements * kF32HalfNibbleLanes);
     for (size_t i = 0; i < num_elements; ++i) {

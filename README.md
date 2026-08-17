@@ -85,7 +85,7 @@ Help:
 | Flag                    | Meaning                                                       | Default                                                        |
 | ----------------------- | ------------------------------------------------------------- | -------------------------------------------------------------- |
 | `-i, --input`           | Dataset path, or `RANDOM` for synthetic data                  | (required)                                                     |
-| `-d, --data-type`       | `f32`, or `f64`                                               | Inferred from SDRBench filename; **required for `.tsv` files** |
+| `-d, --data-type`       | `f32` / `f32byte` (byte lanes), `f32n` (8 nibble lanes), `f32auto` (byte vs nibble pick), or `f64` | Inferred from SDRBench filename; **required for `.tsv` files** |
 | `-b, --block-size-kb`   | Block size in KB                                              | 256                                                            |
 | `-t, --threads`         | OpenMP threads for compression and sampling                   | All cores                                                      |
 | `-o, --csv-out`         | Output CSV basename (`.csv` appended)                         | `benchmark_results`                                            |
@@ -98,6 +98,7 @@ Help:
 
 - `-m static` — **you** choose the clustering via `-c`. Pass a JSON-like config (e.g. `"[[0,1],[2],[3]]"`) or `ENUM` to sweep all predefined clusterings for the dtype width (15 for f32, 16 for f64). If `-c` is omitted, the default `[[0,1],[2],[3]]` is used.
 - `-m dynamic` — clustering is chosen automatically by `pick_clustering()`; `-c` is ignored
+- `-d f32auto` — use with `-m dynamic`. Runs `pick_clustering` at 4-byte and 8-nibble width, then `f32_auto_pick` on a 1% sample; nibble wins if its ratio is more than 5% better.
 
 ### Example: TSV dataset with dynamic clustering
 
@@ -135,6 +136,28 @@ Output: `wave_dynamic.csv`
   -c "[[0,1,2,3],[4,5,6,7]]" \
   -t 8 \
   -o numbrain_static
+```
+
+### Example: f32 nibble lanes (`f32n`)
+
+```bash
+./build_new_tdt/tdt_bench \
+  -i /path/to/wave_f32.tsv \
+  -d f32n \
+  -c ENUM \
+  -t 8 \
+  -o wave_f32n
+```
+
+### Example: f32auto (byte vs nibble pick)
+
+```bash
+./build_new_tdt/tdt_bench \
+  -i /path/to/file.f32 \
+  -d f32auto \
+  -m dynamic \
+  -t 8 \
+  -o wave_f32auto
 ```
 
 ---

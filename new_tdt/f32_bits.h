@@ -4,11 +4,10 @@
 #include <cstdint>
 #include <vector>
 
-#include "f16_bits.h"  // pack_bit_bytes / unpack (8:1)
+#include "f16_bits.h"
 
 constexpr size_t kF32BitLanes = 32;
 
-// Expand each little-endian f32 element into 32 bit lanes (values 0/1).
 inline std::vector<uint8_t> expand_f32_to_bit_bytes(const uint8_t* raw, size_t num_elements) {
     std::vector<uint8_t> out(num_elements * kF32BitLanes);
     for (size_t i = 0; i < num_elements; ++i) {

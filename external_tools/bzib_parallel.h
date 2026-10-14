@@ -8,6 +8,8 @@
 #include "profiling_info.h"
 #include <omp.h>
 #include <numeric>
+#include <chrono>
+#include <stdexcept>
 
 // Declare globalByteArray as an external variable
 extern std::vector<uint8_t> globalByteArray;
@@ -45,9 +47,6 @@ inline void splitBytesIntoComponentsNested2(
     size_t numElements = byteArray.size() / totalBytesPerElement;
     outputComponents.resize(allComponentSizes.size());
 
-    // Make a temporary copy (if needed)
-    std::vector<uint8_t> temp(byteArray);
-
     // Allocate space for each component.
     for (size_t i = 0; i < allComponentSizes.size(); i++) {
         outputComponents[i].resize(numElements * allComponentSizes[i].size());
@@ -63,7 +62,7 @@ inline void splitBytesIntoComponentsNested2(
                 // Adjust from 1-based index if necessary (here we subtract 1)
                 size_t idxInElem = groupIndices[sub] - 1;
                 size_t globalSrcIdx = elem * totalBytesPerElement + idxInElem;
-                outputComponents[compIdx][writePos + sub] = temp[globalSrcIdx];
+                outputComponents[compIdx][writePos + sub] = byteArray[globalSrcIdx];
             }
         }
     }
@@ -323,7 +322,7 @@ inline size_t bzipDecomposedThenChunkedParallelCompression(
     // 1. Decompose the full data into its components.
     std::vector<uint8_t> inputData(data, data + dataSize);
     std::vector<std::vector<uint8_t>> decomposedComponents;
-    splitBytesIntoComponentsNested(inputData, decomposedComponents, allComponentSizes, numThreads);
+    splitBytesIntoComponentsNested2(inputData, decomposedComponents, allComponentSizes, numThreads);
 
     // 2. For each component, divide its data into chunks and compress each chunk.
     compressedBlocks.resize(decomposedComponents.size());
@@ -343,7 +342,8 @@ inline size_t bzipDecomposedThenChunkedParallelCompression(
             std::vector<uint8_t> chunkData(compData.begin() + offset, compData.begin() + offset + currentBlockSize);
             std::vector<uint8_t> compBlock;
             size_t cSize = compressWithbzip2(chunkData, compBlock, 3);
-            compCompressed[chunk] = compBlock;
+            compCompressed[chunk] = std::move(compBlock);
+            #pragma omp atomic
             totalCompressedSize += cSize;
         }
         compressedBlocks[compIdx] = compCompressed;
@@ -404,6 +404,88 @@ inline void bzipDecomposedThenChunkedParallelDecompression(
 
     // Copy reassembled data into the preallocated destination buffer.
     std::memcpy(finalReconstructed, reassembled.data(), originalBlockSize);
+}
+
+
+
+//=============================================================================
+// Fused block x component decompression.
+// One OpenMP work-sharing region schedules every (block, component) pair.
+// This avoids nested parallel regions and exposes both dimensions to one pool.
+//=============================================================================
+inline void bzipFusedBlockComponentDecompression(
+    const std::vector<std::vector<std::vector<uint8_t>>>& allCompressedBlocks,
+    const std::vector<std::vector<size_t>>& allComponentSizes,
+    const std::vector<size_t>& originalBlockSizes,
+    size_t blockStride,
+    int numThreads,
+    uint8_t* finalReconstructed
+) {
+    const size_t numBlocks = allCompressedBlocks.size();
+    const size_t numComponents = allComponentSizes.size();
+
+    if (originalBlockSizes.size() != numBlocks) {
+        throw std::runtime_error(
+            "bzipFusedBlockComponentDecompression: block-size metadata mismatch");
+    }
+
+    size_t totalBytesPerElement = 0;
+    for (const auto& group : allComponentSizes) {
+        totalBytesPerElement += group.size();
+    }
+    if (totalBytesPerElement == 0) {
+        throw std::runtime_error(
+            "bzipFusedBlockComponentDecompression: empty component configuration");
+    }
+
+    for (size_t b = 0; b < numBlocks; ++b) {
+        if (allCompressedBlocks[b].size() != numComponents) {
+            throw std::runtime_error(
+                "bzipFusedBlockComponentDecompression: component-count mismatch");
+        }
+        if (originalBlockSizes[b] % totalBytesPerElement != 0) {
+            throw std::runtime_error(
+                "bzipFusedBlockComponentDecompression: block size is not aligned to element size");
+        }
+        if (originalBlockSizes[b] > blockStride) {
+            throw std::runtime_error(
+                "bzipFusedBlockComponentDecompression: blockStride too small");
+        }
+    }
+
+    const size_t totalTasks = numBlocks * numComponents;
+
+    #pragma omp parallel for schedule(dynamic, 1) num_threads(numThreads)
+    for (long long task = 0; task < static_cast<long long>(totalTasks); ++task) {
+        const size_t blockIdx = static_cast<size_t>(task) / numComponents;
+        const size_t compIdx  = static_cast<size_t>(task) % numComponents;
+
+        const size_t originalBlockSize = originalBlockSizes[blockIdx];
+        const size_t numElements = originalBlockSize / totalBytesPerElement;
+        const auto& groupIndices = allComponentSizes[compIdx];
+        const size_t groupSize = groupIndices.size();
+        const size_t expectedCompSize = numElements * groupSize;
+
+        std::vector<uint8_t> componentData;
+        const size_t actualSize = decompressWithbzip2(
+            allCompressedBlocks[blockIdx][compIdx],
+            componentData,
+            expectedCompSize);
+        if (actualSize != expectedCompSize) {
+            continue;
+        }
+
+        uint8_t* blockDest = finalReconstructed + blockIdx * blockStride;
+
+        for (size_t elem = 0; elem < numElements; ++elem) {
+            const size_t readPos = elem * groupSize;
+            const size_t elemBase = elem * totalBytesPerElement;
+            for (size_t sub = 0; sub < groupSize; ++sub) {
+                const size_t idxInElem = groupIndices[sub] - 1;
+                blockDest[elemBase + idxInElem] = componentData[readPos + sub];
+            }
+        }
+    }
 }
 
 #endif // BZIB_PARALLEL_H

@@ -246,7 +246,8 @@ std::vector<uint8_t> bzibDecomposedParallelDecompression(
     // Reassemble the decompressed data with unrolling
     size_t comByteComp = componentBytes[compIdx];
 
-#pragma omp parallel for schedule(static, 100000)
+// Reassembly stays inside the component-level OpenMP worker.
+    // Do not create a nested parallel region here.
     for (size_t i = 0; i < floatCount; ++i) {
       size_t baseIndex = i * totalBytesPerElement + baseOffset;
       size_t tempIndex = i * comByteComp;

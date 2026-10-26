@@ -156,7 +156,7 @@ mpl.rcParams.update({
     "ps.fonttype": 42,
 })
 
-df = pd.read_csv("/home/jamalids/Documents/Sep 6/all1.csv")
+df = pd.read_csv("/home/jamalids/Documents/Sep6-1/all-new.csv")
 
 freq = df["ConvertedClusterConfig"].value_counts()
 short_labels = [f"Cluster {i+1}" for i in range(len(freq))]
@@ -176,7 +176,7 @@ wedges, texts, autotexts = ax.pie(
     startangle=90,
     counterclock=False,
     pctdistance=0.85,
-    textprops={"fontsize": 7},
+    textprops={"fontsize": 6},
     colors=colors,
     radius=2,                 # <<< bigger pie
 )
@@ -195,7 +195,7 @@ ax.legend(
 
 fig.subplots_adjust(right=0.86)   # <<< reserve less space; pie grows
 
-out_base = "/home/jamalids/Documents/Sep 6/all1"
+out_base = "/home/jamalids/Documents/Sep6-1/all2"
 fig.savefig(out_base + ".pdf", bbox_inches="tight")
 fig.savefig(out_base + ".png", dpi=300, bbox_inches="tight")
 plt.close(fig)

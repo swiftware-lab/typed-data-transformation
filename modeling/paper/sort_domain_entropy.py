@@ -7,7 +7,7 @@ matplotlib.use('TkAgg')  # or use another backend if desired
 import matplotlib.pyplot as plt
 import re
 ###################
-directories = ['/home/jamalids/Documents/results-zstd/all']
+directories = ['/home/jamalids/Documents/results-zstd']
 dataframes = []
 
 for directory_path in directories:

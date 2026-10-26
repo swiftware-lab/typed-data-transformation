@@ -240,8 +240,8 @@ def process_dataset(tsv_path, out_dir, dtype="float32", target_column=1):
 
 def main():
     # Specify the folder that contains your TSV datasets.
-    #folder_path = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/test"
-    folder_path = "/home/jamalids/Downloads/tsv/corrected"
+    folder_path = "//home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/32"
+    #folder_path = "/home/jamalids/Downloads/tsv/corrected"
 
     # Retrieve all .tsv files in the folder.
     tsv_files = [f for f in os.listdir(folder_path) if f.lower().endswith('.tsv')]
@@ -254,12 +254,12 @@ def main():
     dataset_paths = [os.path.join(folder_path, f) for f in tsv_files]
 
     # Output directory for HDF5 and raw files.
-    out_dir = "/home/jamalids/Documents/alp-suffle"
+    out_dir = "/home/jamalids/Documents/suffle"
     os.makedirs(out_dir, exist_ok=True)
 
     results = []
     for path in dataset_paths:
-        res = process_dataset(path, out_dir, dtype="float64", target_column=1)
+        res = process_dataset(path, out_dir, dtype="float32", target_column=1)
         results.append(res)
 
     results_df = pd.DataFrame(results)

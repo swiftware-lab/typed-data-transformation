@@ -377,20 +377,20 @@ def compress_serial_in_chunks(serial_bytes: np.ndarray, tool, record_size: int, 
 # Your per-dataset decomposition configs (unchanged)
 # -------------------------------------------------------------------------
 compConfigMap = {
-    "acs_wht_f32": [[[1, 2], [3], [4]]],
+    "acs_wht_f32": [[[1, 2], [3], [4]],[[1, 2, 3], [4]],[[1], [2, 3], [4]],[[1],[ 2],[ 3], [4]]],
     "g24_78_usb2_f32": [[[1, 2, 3], [4]]],
     "jw_mirimage_f32": [[[1, 2, 3], [4]]],
-    "spitzer_irac_f32": [[[1, 2], [3], [4]]],
+    "spitzer_irac_f32": [[[1, 2], [3], [4]],[[1],[ 2], [3], [4]],[[1, 2, 3], [4]]],
     "turbulence_f32": [[[1, 2], [3], [4]], [[1, 2, 3], [4]]],
     "wave_f32": [[[1, 2], [3], [4]], [[1, 2, 3], [4]]],
     "hdr_night_f32": [[[1, 4], [2], [3]]],
     "ts_gas_f32": [[[1], [2, 3], [4]], [[1, 4], [2], [3]]],
     "solar_wind_f32": [[[1], [2, 3], [4]]],
     "tpch_lineitem_f32": [[[1, 2, 3], [4]]],
-    "tpcds_web_f32": [[[4],[1, 2, 3]]],
+    "tpcds_web_f32": [[[4],[1, 2, 3]],[[4],[1, 2],[ 3]],[[4],[1], [2], [3]],[[4,1],[ 2, 3]]],
     "tpcds_store_f32": [[[1, 2, 3], [4]],[[4],[1, 2, 3]]],
-    "tpcds_catalog_f32": [[[1, 2, 3], [4]],[[4],[1, 2, 3]]],
-    "citytemp_f32": [[[1, 2], [3], [4]]],
+    "tpcds_catalog_f32": [[[1, 2], [3], [4]],[[1, 2, 3], [4]],[[1], [2, 3], [4]],[[1],[ 2],[ 3], [4]],[[2, 1], [4], [3]],[[3,2,1,4]]],
+    "citytemp_f32": [[[1, 2], [3], [4]],[[1, 2, 3], [4]],[[1], [2],[ 3,4]]],
     "hst_wfc3_ir_f32": [[[1, 2], [3], [4]]],
     "hst_wfc3_uvis_f32": [[[1, 2], [3], [4]]],
     "rsim_f32": [[[1, 2], [3], [4]]],
@@ -619,8 +619,8 @@ def test_decomposition(
 
 
 def main():
-    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/64/r1/rr"
-    m = 8
+    dataset_folder = "/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32/34"
+    m = 4
     contig_order = False
 
     if not os.path.isdir(dataset_folder):

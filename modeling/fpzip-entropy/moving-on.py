@@ -397,4 +397,4 @@ plt.title("Compression ratio vs. entropy (5-pt Moving Average)")
 plt.legend(bbox_to_anchor=(1.05,1), loc="upper left")
 plt.tight_layout()
 plt.savefig("/home/jamalids/Documents/entropy_5.png", dpi=300)
-plt.show()
+

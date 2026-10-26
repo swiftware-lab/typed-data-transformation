@@ -476,7 +476,7 @@ from scipy.stats import pearsonr
 
 def plot_rho_heatmap(
     dfs, tags,
-    metrics=("WithinSTD_H2","BetweenSTD_H2"),
+    metrics=("Max within cluster diameter J(P)","Between cluster separationMin J(P)"),
     ratio_col="DecomposedRatio_Row_C",
     save_path="/home/jamalids/Documents/rho_heatmap_vldb.pdf"
 ):
@@ -532,7 +532,7 @@ def plot_rho_heatmap(
 # )
 def plot_rho_heatmap_min_max(
     dfs, tags,
-    metrics=("WithinSTD_H2","BetweenSTD_H2"),
+    metrics=("BetweenSTD_H2","WithinSTD_H2"),
     ratio_col="KthEntropy",
     save_path="/home/jamalids/Documents/rho_min-maxb.pdf"
 ):

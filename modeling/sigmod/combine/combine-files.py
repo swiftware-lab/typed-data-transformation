@@ -11,7 +11,7 @@ import re
 #directories = ['/home/jamalids/Documents/results2/1']
 # directories = ['/home/jamalids/Documents/Sep 6/zstd/all-daraset-zstd']
 # directories = ['/home/jamalids/Documents/Sep 6/lz4/all-daraset-lz4']
-directories = ['/home/jamalids/Documents/Sep 6/snappy/all-daraset-snappy']
+directories = ['/home/jamalids/Documents/all-dataset-snappy-DT1']
 #directories = ['/home/jamalids/Documents/Sep 6/bzip/all-daraset-bzip']
 #directories = ['/home/jamalids/Documents/Sep 6/zlib/all-daraset-zlib']
 dataframes = []
@@ -44,7 +44,7 @@ if 'Index' in combined_df.columns:
 
 print("Columns in combined_df:", combined_df.columns.tolist())
 
-all_data_output_path = '/home/jamalids/Documents/Sep 6/snappy/combined_all_data.csv'
+all_data_output_path = "/home/jamalids/Documents/all-dataset-snappy-DT1/all.csv"
 combined_df.to_csv(all_data_output_path, index=False)
 print(f'Combined CSV with all data saved to {all_data_output_path}')
 

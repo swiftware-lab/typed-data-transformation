@@ -26,17 +26,17 @@ module load cmake/3.27.7
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l5"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l6-l9"
 #DATASET_DIR="/home/jamalids/Downloads/llama7b-l2-l4"
-#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
-DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final"
-#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/strbrench/dataset"
+DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/32"
+#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/Fcbench-dataset/64/final/new"
+#DATASET_DIR="/home/jamalids/Documents/2D/data1/Fcbench/strbrench/dataset/64"
 #DATASET_DIR="home/jamalids/Documents/2D/data1/Fcbench/strbrench/EXASKY-HACC-data-medium-size/1/2"
 #DATASET_DIR="/home/jamalids/Downloads/poi/tsv"
 #DATASET_DIR="/home/jamalids/Downloads/one_rowgroup-20250717T134723Z-1-001/one_rowgroup/dataset/tsv"
 #DATASET_DIR="/home/jamalids/Downloads/hur/1"
-RESULTS_DIR="/home/jamalids/Documents/all-dataset-config-newC6"
+RESULTS_DIR="/home/jamalids/Documents/zstd-static1"
 EXECUTABLE="./build/external_tools/parallel-test"
 # CONFIG_FILE — CSV table that defines the clustering.
-CONFIG_FILE="/home/jamalids/Documents/corrected_cluster_configs_FINAL1_nwrge_configs_FIXED.csv"
+CONFIG_FILE="/home/jamalids/Documents/all_float32_static_config_123_4.csv"
 
 mkdir -p "$RESULTS_DIR"
 
@@ -83,7 +83,7 @@ for dataset in "$DATASET_DIR"/*; do
         echo "Processing dataset: $dataset"
         start_time=$(date +%s.%N)
 
-        "$EXECUTABLE" --dataset "$dataset" --outcsv "$result_file" --threads 16 --bits 64 --method=zlib --config  "$CONFIG_FILE"
+        "$EXECUTABLE" --dataset "$dataset" --outcsv "$result_file" --threads 16 --bits 32 --method=zstd --config  "$CONFIG_FILE"
 
         end_time=$(date +%s.%N)
         elapsed_time=$(echo "$end_time - $start_time" | bc)

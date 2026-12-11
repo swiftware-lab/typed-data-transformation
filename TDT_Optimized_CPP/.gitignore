@@ -1,0 +1,26 @@
+# build trees
+build*/
+cmake-build-*/
+*.o
+*.a
+
+# local datasets and compressed files
+datasets/data/
+*.tdt
+*.f16
+*.f32
+*.f64
+
+# benchmark outputs of local runs (recorded reference results are tracked explicitly)
+benchmark_results.csv
+results/benchmark_*
+results/*/benchmark_*
+*.csv.tmp
+
+# tools
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+*.swp
+.DS_Store

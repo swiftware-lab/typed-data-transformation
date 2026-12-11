@@ -1,0 +1,7 @@
+original 4295066056 bytes, compressed 2968017094 bytes (ratio 1.447), 16385 blocks
+compress 5.2 s, decompress 8.1 s (file I/O included)
+OK: 4295066056 bytes reconstructed bit-exactly
+
+real	0m23.995s
+user	0m10.461s
+sys	0m8.587s

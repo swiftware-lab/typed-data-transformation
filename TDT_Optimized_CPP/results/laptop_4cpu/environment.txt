@@ -1,0 +1,10 @@
+date: 2026-12-10T22:43:06Z
+host: Linux VM on a laptop (Linux 6.8.0-149-generic)
+cpu: 13th Gen Intel(R) Core(TM) i9-13900HX
+logical cpus visible to the VM: 4 (2 cores x 2 threads)
+memory: 3.9 GiB
+caches: L1d cache: 96 KiB (2 instances);L2 cache: 4 MiB (2 instances);L3 cache: 36 MiB (1 instance);
+compiler: g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+build: Release (-O3), OpenMP, no -march flags; backends built from source: zstd 1.5.6, lz4 1.9.4, snappy 1.1.10, bzip2 1.0.8; system zlib 1.2.11
+threads: 4, block: 256 KiB, checksums off in timed runs
+legacy baselines: new_tdt (run_tdt_blocked) and tdt-taco (zstd_parallel.h), compiled unchanged

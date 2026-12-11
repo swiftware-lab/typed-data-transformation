@@ -1,0 +1,89 @@
+kernel,dtype,variant,block_values,gb_per_s,ns_per_call,note
+pack_block,f16,"component/scalar/singletons",131072,39.214,6685.0,one pass over the block
+unpack_block,f16,"component/scalar/singletons",131072,37.231,7041.0,one pass over the block
+pack_block,f16,"component/ssse3/singletons",131072,30.496,8596.0,one pass over the block
+unpack_block,f16,"component/ssse3/singletons",131072,36.854,7113.0,one pass over the block
+pack_block,f16,"component/avx2/singletons",131072,30.772,8519.0,one pass over the block
+unpack_block,f16,"component/avx2/singletons",131072,41.276,6351.0,one pass over the block
+pack_group_loop,f16,"component/per-group-strided/singletons",131072,3.899,67241.0,one strided pass per group (earlier structure)
+pack_block,f16,"value/scalar/singletons",131072,39.320,6667.0,one pass over the block
+unpack_block,f16,"value/scalar/singletons",131072,37.173,7052.0,one pass over the block
+pack_block,f16,"value/ssse3/singletons",131072,30.610,8564.0,one pass over the block
+unpack_block,f16,"value/ssse3/singletons",131072,37.252,7037.0,one pass over the block
+pack_block,f16,"value/avx2/singletons",131072,30.478,8601.0,one pass over the block
+unpack_block,f16,"value/avx2/singletons",131072,41.328,6343.0,one pass over the block
+pack_group_loop,f16,"value/per-group-strided/singletons",131072,2.127,123251.0,one strided pass per group (earlier structure)
+pack_block,f32,"component/scalar/singletons",65536,28.719,9128.0,one pass over the block
+unpack_block,f32,"component/scalar/singletons",65536,48.021,5459.0,one pass over the block
+pack_block,f32,"component/ssse3/singletons",65536,28.331,9253.0,one pass over the block
+unpack_block,f32,"component/ssse3/singletons",65536,47.836,5480.0,one pass over the block
+pack_block,f32,"component/avx2/singletons",65536,28.500,9198.0,one pass over the block
+unpack_block,f32,"component/avx2/singletons",65536,39.290,6672.0,one pass over the block
+pack_group_loop,f32,"component/per-group-strided/singletons",65536,3.898,67257.0,one strided pass per group (earlier structure)
+pack_block,f32,"value/scalar/singletons",65536,28.690,9137.0,one pass over the block
+unpack_block,f32,"value/scalar/singletons",65536,48.117,5448.0,one pass over the block
+pack_block,f32,"value/ssse3/singletons",65536,28.438,9218.0,one pass over the block
+unpack_block,f32,"value/ssse3/singletons",65536,47.933,5469.0,one pass over the block
+pack_block,f32,"value/avx2/singletons",65536,28.331,9253.0,one pass over the block
+unpack_block,f32,"value/avx2/singletons",65536,39.278,6674.0,one pass over the block
+pack_group_loop,f32,"value/per-group-strided/singletons",65536,2.127,123270.0,one strided pass per group (earlier structure)
+pack_block,f32,"component/scalar/(1,2)|(3)|(4)",65536,28.650,9150.0,one pass over the block
+unpack_block,f32,"component/scalar/(1,2)|(3)|(4)",65536,47.854,5478.0,one pass over the block
+pack_block,f32,"component/ssse3/(1,2)|(3)|(4)",65536,28.565,9177.0,one pass over the block
+unpack_block,f32,"component/ssse3/(1,2)|(3)|(4)",65536,47.327,5539.0,one pass over the block
+pack_block,f32,"component/avx2/(1,2)|(3)|(4)",65536,28.426,9222.0,one pass over the block
+unpack_block,f32,"component/avx2/(1,2)|(3)|(4)",65536,39.349,6662.0,one pass over the block
+pack_group_loop,f32,"component/per-group-strided/(1,2)|(3)|(4)",65536,3.898,67246.0,one strided pass per group (earlier structure)
+pack_block,f32,"value/scalar/(1,2)|(3)|(4)",65536,2.431,107855.0,one pass over the block
+unpack_block,f32,"value/scalar/(1,2)|(3)|(4)",65536,2.117,123850.0,one pass over the block
+pack_block,f32,"value/ssse3/(1,2)|(3)|(4)",65536,8.633,30364.0,one pass over the block
+unpack_block,f32,"value/ssse3/(1,2)|(3)|(4)",65536,13.276,19745.0,one pass over the block
+pack_block,f32,"value/avx2/(1,2)|(3)|(4)",65536,8.631,30371.0,one pass over the block
+unpack_block,f32,"value/avx2/(1,2)|(3)|(4)",65536,13.285,19732.0,one pass over the block
+pack_group_loop,f32,"value/per-group-strided/(1,2)|(3)|(4)",65536,2.430,107859.0,one strided pass per group (earlier structure)
+pack_block,f64,"component/scalar/singletons",32768,3.658,71654.0,one pass over the block
+unpack_block,f64,"component/scalar/singletons",32768,38.030,6893.0,one pass over the block
+pack_block,f64,"component/ssse3/singletons",32768,28.478,9205.0,one pass over the block
+unpack_block,f64,"component/ssse3/singletons",32768,37.860,6924.0,one pass over the block
+pack_block,f64,"component/avx2/singletons",32768,36.505,7181.0,one pass over the block
+unpack_block,f64,"component/avx2/singletons",32768,33.829,7749.0,one pass over the block
+pack_group_loop,f64,"component/per-group-strided/singletons",32768,3.992,65660.0,one strided pass per group (earlier structure)
+pack_block,f64,"value/scalar/singletons",32768,3.658,71666.0,one pass over the block
+unpack_block,f64,"value/scalar/singletons",32768,37.953,6907.0,one pass over the block
+pack_block,f64,"value/ssse3/singletons",32768,28.242,9282.0,one pass over the block
+unpack_block,f64,"value/ssse3/singletons",32768,37.931,6911.0,one pass over the block
+pack_block,f64,"value/avx2/singletons",32768,36.699,7143.0,one pass over the block
+unpack_block,f64,"value/avx2/singletons",32768,34.151,7676.0,one pass over the block
+pack_group_loop,f64,"value/per-group-strided/singletons",32768,2.126,123315.0,one strided pass per group (earlier structure)
+pack_block,f64,"component/scalar/(1,2,3,4,5,6)|(7)|(8)",32768,3.656,71699.0,one pass over the block
+unpack_block,f64,"component/scalar/(1,2,3,4,5,6)|(7)|(8)",32768,37.959,6906.0,one pass over the block
+pack_block,f64,"component/ssse3/(1,2,3,4,5,6)|(7)|(8)",32768,28.254,9278.0,one pass over the block
+unpack_block,f64,"component/ssse3/(1,2,3,4,5,6)|(7)|(8)",32768,37.942,6909.0,one pass over the block
+pack_block,f64,"component/avx2/(1,2,3,4,5,6)|(7)|(8)",32768,36.592,7164.0,one pass over the block
+unpack_block,f64,"component/avx2/(1,2,3,4,5,6)|(7)|(8)",32768,33.613,7799.0,one pass over the block
+pack_group_loop,f64,"component/per-group-strided/(1,2,3,4,5,6)|(7)|(8)",32768,3.897,67262.0,one strided pass per group (earlier structure)
+pack_block,f64,"value/scalar/(1,2,3,4,5,6)|(7)|(8)",32768,3.226,81249.0,one pass over the block
+unpack_block,f64,"value/scalar/(1,2,3,4,5,6)|(7)|(8)",32768,2.938,89211.0,one pass over the block
+pack_block,f64,"value/ssse3/(1,2,3,4,5,6)|(7)|(8)",32768,8.597,30494.0,one pass over the block
+unpack_block,f64,"value/ssse3/(1,2,3,4,5,6)|(7)|(8)",32768,13.615,19254.0,one pass over the block
+pack_block,f64,"value/avx2/(1,2,3,4,5,6)|(7)|(8)",32768,8.596,30496.0,one pass over the block
+unpack_block,f64,"value/avx2/(1,2,3,4,5,6)|(7)|(8)",32768,13.618,19250.0,one pass over the block
+pack_group_loop,f64,"value/per-group-strided/(1,2,3,4,5,6)|(7)|(8)",32768,3.226,81256.0,one strided pass per group (earlier structure)
+histogram,f32,single-table/walk,65536,2.086,125642.0,
+histogram,f32,two-tables/walk,65536,3.881,67551.0,
+histogram,f32,single-table/noise,65536,3.700,70849.0,
+histogram,f32,two-tables/noise,65536,3.810,68811.0,
+histogram,f32,single-table/sparse,65536,2.068,126744.0,
+histogram,f32,two-tables/sparse,65536,2.901,90348.0,
+extract_features,f32,threads=1,65536,,770616.0,256 MiB input; 1% of blocks
+select_grouping,f32,distances+linkage+CH,65536,,4130.0,
+complete_linkage,f32,linkage only,65536,,55.0,
+extract_features,f32,threads=all,65536,,393347.0,256 MiB input; 1% of blocks
+select_grouping,f32,distances+linkage+CH,65536,,4073.0,
+complete_linkage,f32,linkage only,65536,,55.0,
+extract_features,f64,threads=1,32768,,822911.0,256 MiB input; 1% of blocks
+select_grouping,f64,distances+linkage+CH,32768,,20563.0,
+complete_linkage,f64,linkage only,32768,,154.0,
+extract_features,f64,threads=all,32768,,394131.0,256 MiB input; 1% of blocks
+select_grouping,f64,distances+linkage+CH,32768,,20611.0,
+complete_linkage,f64,linkage only,32768,,153.0,

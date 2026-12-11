@@ -1,0 +1,24 @@
+smooth f32: legacy pick_clustering: [[0,1],[2],[3]] (davies_bouldin) in 1.397 ms (sample 0.359, features 0.674, linkage 
+smooth f32: store    tdt               1.0000      3.464      6.143      0.319  (1,2)|(3)|(4)
+walk f32: legacy pick_clustering: [[0,1],[2],[3]] (davies_bouldin) in 2.217 ms (sample 0.374, features 1.443, linkage 0.
+walk f32: store    tdt               1.0000      3.178      5.531      0.305  (1,2)|(3)|(4)
+decimal f32: legacy pick_clustering: [[0],[1,2],[3]] (davies_bouldin) in 1.286 ms (sample 0.486, features 0.454, linkage
+decimal f32: store    tdt               1.0000      3.789      6.111      0.311  (1)|(2,3)|(4)
+sparse f32: legacy pick_clustering: [[0,3],[1],[2]] (davies_bouldin) in 1.596 ms (sample 0.387, features 0.870, linkage 
+sparse f32: store    tdt               1.0000      3.740      5.845      0.544  (1,4)|(2)|(3)
+mixed f32: legacy pick_clustering: [[0],[1,2],[3]] (davies_bouldin) in 1.443 ms (sample 0.384, features 0.640, linkage 0
+mixed f32: store    tdt               1.0000      3.054      5.837      0.296  (1)|(2,3)|(4)
+noise f32: legacy pick_clustering: [[0,1,3],[2]] (davies_bouldin) in 1.207 ms (sample 0.331, features 0.444, linkage 0.0
+noise f32: store    tdt               1.0000      5.058      6.369      0.304  (1,2,4)|(3)
+smooth f64: legacy pick_clustering: [[0],[1,2,3,4],[5],[6],[7]] (gap) in 4.932 ms (sample 0.740, features 1.709, linkage
+smooth f64: store    tdt               0.9999      3.280      5.386      0.625  (1)|(2,3,4,5)|(6)|(7)|(8)
+walk f64: legacy pick_clustering: [[0,1],[2],[3],[4],[5],[6],[7]] (gap) in 4.548 ms (sample 0.811, features 1.770, linka
+walk f64: store    tdt               0.9999      3.263      4.948      0.658  (1,2)|(3)|(4)|(5)|(6)|(7)|(8)
+decimal f64: legacy pick_clustering: [[0,4],[1],[2],[3],[5],[6],[7]] (gap) in 4.108 ms (sample 0.960, features 1.335, li
+decimal f64: store    tdt               0.9999      3.123      4.764      0.674  (1,4)|(2)|(3)|(5)|(6)|(7)|(8)
+sparse f64: legacy pick_clustering: [[0],[1,3,5],[2],[4],[6],[7]] (gap) in 5.409 ms (sample 0.816, features 2.733, linka
+sparse f64: store    tdt               0.9999      3.316      5.338      0.717  (1)|(2,4,6)|(3)|(5)|(7)|(8)
+mixed f64: legacy pick_clustering: [[0,1,3,4],[2],[5],[6],[7]] (gap) in 4.865 ms (sample 0.780, features 1.510, linkage 
+mixed f64: store    tdt               0.9999      3.184      5.112      0.628  (1,2,4,5)|(3)|(6)|(7)|(8)
+noise f64: legacy pick_clustering: [[0,4],[1],[2],[3],[5],[6],[7]] (gap) in 3.182 ms (sample 0.805, features 0.718, link
+noise f64: store    tdt               0.9999      3.766      5.262      0.649  (1,5)|(2)|(3)|(4)|(6)|(7)|(8)
